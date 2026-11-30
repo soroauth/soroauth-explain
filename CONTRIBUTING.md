@@ -62,6 +62,11 @@ before you push it. The generator also rewrites `testdata/entries/`: inputs copi
 golden vectors at the version `go.mod` pins, and the built cases defined in `cmd/gensnapshots/main.go`.
 To add a case, add it there, not as a hand-written file.
 
+`go test ./cmd/gensnapshots` runs the generator in a scratch copy of the module and fails if the committed
+`testdata/entries/` or `testdata/snapshots/` differ from what it writes, so a built case changed without
+regenerating is caught before you push, not only by the drift job. It also checks that the generator
+refuses a dirty tree before it removes or writes anything.
+
 **A pull request that changes a snapshot must say in its body what changed in the rendering and why.** A
 snapshot diff with no explanation cannot be reviewed and will be closed. Changing a case from `opaque` to
 `decoded` is exactly the kind of change that needs this.
