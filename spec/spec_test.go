@@ -249,3 +249,194 @@ func TestMatches(t *testing.T) {
 		t.Fatal("arity not checked")
 	}
 }
+
+// everyScVal returns one well-formed value of every ScVal type the SDK
+// defines, keyed by type. The bytes value is 4 bytes long, so BytesN(4)
+// accepts it and every other length refuses it.
+func everyScVal() map[xdr.ScValType]xdr.ScVal {
+	b := true
+	u32, i32 := xdr.Uint32(1), xdr.Int32(-1)
+	u64, i64 := xdr.Uint64(1), xdr.Int64(-1)
+	tp, dur := xdr.TimePoint(1), xdr.Duration(1)
+	code := xdr.ScErrorCodeScecInvalidInput
+	scErr := xdr.ScError{Type: xdr.ScErrorTypeSceValue, Code: &code}
+	u128, i128 := xdr.UInt128Parts{Lo: 1}, xdr.Int128Parts{Lo: 1}
+	u256, i256 := xdr.UInt256Parts{LoLo: 1}, xdr.Int256Parts{LoLo: 1}
+	b4 := xdr.ScBytes{1, 2, 3, 4}
+	str, tag := xdr.ScString("s"), xdr.ScString("t")
+	sym := xdr.ScSymbol("s")
+	vec := &xdr.ScVec{}
+	m := &xdr.ScMap{}
+	addr := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &xdr.ContractId{}}
+	inst := xdr.ScContractInstance{Executable: xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableStellarAsset}}
+	nonce := xdr.ScNonceKey{Nonce: 1}
+	return map[xdr.ScValType]xdr.ScVal{
+		xdr.ScValTypeScvBool:                      {Type: xdr.ScValTypeScvBool, B: &b},
+		xdr.ScValTypeScvVoid:                      {Type: xdr.ScValTypeScvVoid},
+		xdr.ScValTypeScvError:                     {Type: xdr.ScValTypeScvError, Error: &scErr},
+		xdr.ScValTypeScvU32:                       {Type: xdr.ScValTypeScvU32, U32: &u32},
+		xdr.ScValTypeScvI32:                       {Type: xdr.ScValTypeScvI32, I32: &i32},
+		xdr.ScValTypeScvU64:                       {Type: xdr.ScValTypeScvU64, U64: &u64},
+		xdr.ScValTypeScvI64:                       {Type: xdr.ScValTypeScvI64, I64: &i64},
+		xdr.ScValTypeScvTimepoint:                 {Type: xdr.ScValTypeScvTimepoint, Timepoint: &tp},
+		xdr.ScValTypeScvDuration:                  {Type: xdr.ScValTypeScvDuration, Duration: &dur},
+		xdr.ScValTypeScvU128:                      {Type: xdr.ScValTypeScvU128, U128: &u128},
+		xdr.ScValTypeScvI128:                      {Type: xdr.ScValTypeScvI128, I128: &i128},
+		xdr.ScValTypeScvU256:                      {Type: xdr.ScValTypeScvU256, U256: &u256},
+		xdr.ScValTypeScvI256:                      {Type: xdr.ScValTypeScvI256, I256: &i256},
+		xdr.ScValTypeScvBytes:                     {Type: xdr.ScValTypeScvBytes, Bytes: &b4},
+		xdr.ScValTypeScvString:                    {Type: xdr.ScValTypeScvString, Str: &str},
+		xdr.ScValTypeScvSymbol:                    {Type: xdr.ScValTypeScvSymbol, Sym: &sym},
+		xdr.ScValTypeScvVec:                       {Type: xdr.ScValTypeScvVec, Vec: &vec},
+		xdr.ScValTypeScvMap:                       {Type: xdr.ScValTypeScvMap, Map: &m},
+		xdr.ScValTypeScvAddress:                   {Type: xdr.ScValTypeScvAddress, Address: &addr},
+		xdr.ScValTypeScvContractInstance:          {Type: xdr.ScValTypeScvContractInstance, Instance: &inst},
+		xdr.ScValTypeScvLedgerKeyContractInstance: {Type: xdr.ScValTypeScvLedgerKeyContractInstance},
+		xdr.ScValTypeScvLedgerKeyNonce:            {Type: xdr.ScValTypeScvLedgerKeyNonce, NonceKey: &nonce},
+		xdr.ScValTypeScvExecutableTag:             {Type: xdr.ScValTypeScvExecutableTag, ExecutableTag: &tag},
+	}
+}
+
+// TestMatchesEveryType checks typeMatches over the full product of spec types
+// and value types: each declared type must accept exactly the value types
+// listed for it and refuse every other.
+//
+// Matches decides whether a spec's argument names are shown beside a call's
+// values. A type that accepts too much puts a parameter's name beside a value
+// of the wrong kind, so the refusals matter as much as the acceptances.
+//
+// The spec and value types are enumerated from the SDK (ValidEnum), not from
+// this table, so an SDK bump that adds a type fails here until the new type
+// is given a row. The SDK is pinned on purpose (.github/dependabot.yml); this
+// test is part of what a deliberate bump has to answer.
+func TestMatchesEveryType(t *testing.T) {
+	values := everyScVal()
+
+	var allValueTypes []xdr.ScValType
+	for v := int32(0); v < 1<<12; v++ {
+		if xdr.ScValType(0).ValidEnum(v) {
+			allValueTypes = append(allValueTypes, xdr.ScValType(v))
+		}
+	}
+	for _, vt := range allValueTypes {
+		if _, ok := values[vt]; !ok {
+			t.Fatalf("everyScVal has no value of type %s; add one", vt)
+		}
+	}
+
+	def := func(st xdr.ScSpecType) xdr.ScSpecTypeDef { return xdr.ScSpecTypeDef{Type: st} }
+	only := func(vts ...xdr.ScValType) []xdr.ScValType { return vts }
+	optU32 := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeOption,
+		Option: &xdr.ScSpecTypeOption{ValueType: def(xdr.ScSpecTypeScSpecTypeU32)}}
+	result := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeResult,
+		Result: &xdr.ScSpecTypeResult{OkType: def(xdr.ScSpecTypeScSpecTypeU32), ErrorType: def(xdr.ScSpecTypeScSpecTypeError)}}
+	vecU32 := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeVec,
+		Vec: &xdr.ScSpecTypeVec{ElementType: def(xdr.ScSpecTypeScSpecTypeU32)}}
+	mapU32 := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeMap,
+		Map: &xdr.ScSpecTypeMap{KeyType: def(xdr.ScSpecTypeScSpecTypeSymbol), ValueType: def(xdr.ScSpecTypeScSpecTypeU32)}}
+	tuple := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeTuple,
+		Tuple: &xdr.ScSpecTypeTuple{ValueTypes: []xdr.ScSpecTypeDef{def(xdr.ScSpecTypeScSpecTypeU32)}}}
+	bytes4 := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeBytesN, BytesN: &xdr.ScSpecTypeBytesN{N: 4}}
+	udt := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeUdt, Udt: &xdr.ScSpecTypeUdt{Name: "Thing"}}
+
+	// all marks the two declared types that accept every value: their
+	// encodings are not fixed by the spec entry alone (see Matches).
+	type row struct {
+		def     xdr.ScSpecTypeDef
+		accepts []xdr.ScValType
+		all     bool
+	}
+	rows := map[xdr.ScSpecType]row{
+		xdr.ScSpecTypeScSpecTypeVal:       {def: def(xdr.ScSpecTypeScSpecTypeVal), all: true},
+		xdr.ScSpecTypeScSpecTypeBool:      {def: def(xdr.ScSpecTypeScSpecTypeBool), accepts: only(xdr.ScValTypeScvBool)},
+		xdr.ScSpecTypeScSpecTypeVoid:      {def: def(xdr.ScSpecTypeScSpecTypeVoid), accepts: only(xdr.ScValTypeScvVoid)},
+		xdr.ScSpecTypeScSpecTypeError:     {def: def(xdr.ScSpecTypeScSpecTypeError), accepts: only(xdr.ScValTypeScvError)},
+		xdr.ScSpecTypeScSpecTypeU32:       {def: def(xdr.ScSpecTypeScSpecTypeU32), accepts: only(xdr.ScValTypeScvU32)},
+		xdr.ScSpecTypeScSpecTypeI32:       {def: def(xdr.ScSpecTypeScSpecTypeI32), accepts: only(xdr.ScValTypeScvI32)},
+		xdr.ScSpecTypeScSpecTypeU64:       {def: def(xdr.ScSpecTypeScSpecTypeU64), accepts: only(xdr.ScValTypeScvU64)},
+		xdr.ScSpecTypeScSpecTypeI64:       {def: def(xdr.ScSpecTypeScSpecTypeI64), accepts: only(xdr.ScValTypeScvI64)},
+		xdr.ScSpecTypeScSpecTypeTimepoint: {def: def(xdr.ScSpecTypeScSpecTypeTimepoint), accepts: only(xdr.ScValTypeScvTimepoint)},
+		xdr.ScSpecTypeScSpecTypeDuration:  {def: def(xdr.ScSpecTypeScSpecTypeDuration), accepts: only(xdr.ScValTypeScvDuration)},
+		xdr.ScSpecTypeScSpecTypeU128:      {def: def(xdr.ScSpecTypeScSpecTypeU128), accepts: only(xdr.ScValTypeScvU128)},
+		xdr.ScSpecTypeScSpecTypeI128:      {def: def(xdr.ScSpecTypeScSpecTypeI128), accepts: only(xdr.ScValTypeScvI128)},
+		xdr.ScSpecTypeScSpecTypeU256:      {def: def(xdr.ScSpecTypeScSpecTypeU256), accepts: only(xdr.ScValTypeScvU256)},
+		xdr.ScSpecTypeScSpecTypeI256:      {def: def(xdr.ScSpecTypeScSpecTypeI256), accepts: only(xdr.ScValTypeScvI256)},
+		xdr.ScSpecTypeScSpecTypeBytes:     {def: def(xdr.ScSpecTypeScSpecTypeBytes), accepts: only(xdr.ScValTypeScvBytes)},
+		xdr.ScSpecTypeScSpecTypeString:    {def: def(xdr.ScSpecTypeScSpecTypeString), accepts: only(xdr.ScValTypeScvString)},
+		xdr.ScSpecTypeScSpecTypeSymbol:    {def: def(xdr.ScSpecTypeScSpecTypeSymbol), accepts: only(xdr.ScValTypeScvSymbol)},
+		xdr.ScSpecTypeScSpecTypeAddress:   {def: def(xdr.ScSpecTypeScSpecTypeAddress), accepts: only(xdr.ScValTypeScvAddress)},
+		// The value here is a contract address. Whether MuxedAddress should
+		// also refuse a non-muxed ScAddress, or Address refuse a muxed one,
+		// is not decided by this test.
+		xdr.ScSpecTypeScSpecTypeMuxedAddress: {def: def(xdr.ScSpecTypeScSpecTypeMuxedAddress), accepts: only(xdr.ScValTypeScvAddress)},
+		xdr.ScSpecTypeScSpecTypeOption:       {def: optU32, accepts: only(xdr.ScValTypeScvVoid, xdr.ScValTypeScvU32)},
+		xdr.ScSpecTypeScSpecTypeResult:       {def: result},
+		xdr.ScSpecTypeScSpecTypeVec:          {def: vecU32, accepts: only(xdr.ScValTypeScvVec)},
+		xdr.ScSpecTypeScSpecTypeMap:          {def: mapU32, accepts: only(xdr.ScValTypeScvMap)},
+		xdr.ScSpecTypeScSpecTypeTuple:        {def: tuple, accepts: only(xdr.ScValTypeScvVec)},
+		xdr.ScSpecTypeScSpecTypeBytesN:       {def: bytes4, accepts: only(xdr.ScValTypeScvBytes)},
+		xdr.ScSpecTypeScSpecTypeUdt:          {def: udt, all: true},
+	}
+
+	for st := int32(0); st < 1<<12; st++ {
+		if !xdr.ScSpecType(0).ValidEnum(st) {
+			continue
+		}
+		r, ok := rows[xdr.ScSpecType(st)]
+		if !ok {
+			t.Errorf("spec type %s has no row; decide which values it accepts and add one", xdr.ScSpecType(st))
+			continue
+		}
+		t.Run(xdr.ScSpecType(st).String(), func(t *testing.T) {
+			accepted := map[xdr.ScValType]bool{}
+			for _, vt := range r.accepts {
+				accepted[vt] = true
+			}
+			for _, vt := range allValueTypes {
+				want := r.all || accepted[vt]
+				if got := typeMatches(r.def, values[vt]); got != want {
+					t.Errorf("value %s: typeMatches = %v, want %v", vt, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestMatchesMalformedDefs covers declarations a hostile or truncated spec
+// can carry: a compound type with its payload missing must refuse rather than
+// panic or accept.
+func TestMatchesMalformedDefs(t *testing.T) {
+	values := everyScVal()
+	u32 := values[xdr.ScValTypeScvU32]
+	bytes := values[xdr.ScValTypeScvBytes]
+	optOf := func(inner xdr.ScSpecTypeDef) xdr.ScSpecTypeDef {
+		return xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeOption, Option: &xdr.ScSpecTypeOption{ValueType: inner}}
+	}
+	u32Def := xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeU32}
+	nilBytes := xdr.ScVal{Type: xdr.ScValTypeScvBytes}
+
+	tests := []struct {
+		name string
+		def  xdr.ScSpecTypeDef
+		val  xdr.ScVal
+		want bool
+	}{
+		{"option_nil_payload_inner", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeOption}, u32, false},
+		{"option_nil_payload_void", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeOption}, values[xdr.ScValTypeScvVoid], true},
+		{"option_of_option_inner", optOf(optOf(u32Def)), u32, true},
+		{"option_of_option_wrong", optOf(optOf(u32Def)), values[xdr.ScValTypeScvSymbol], false},
+		{"bytesn_nil_payload", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeBytesN}, bytes, false},
+		{"bytesn_nil_bytes", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeBytesN, BytesN: &xdr.ScSpecTypeBytesN{N: 0}}, nilBytes, false},
+		{"bytesn_zero_empty", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeBytesN, BytesN: &xdr.ScSpecTypeBytesN{N: 0}},
+			xdr.ScVal{Type: xdr.ScValTypeScvBytes, Bytes: &xdr.ScBytes{}}, true},
+		{"bytesn_shorter", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeBytesN, BytesN: &xdr.ScSpecTypeBytesN{N: 3}}, bytes, false},
+		{"bytesn_longer", xdr.ScSpecTypeDef{Type: xdr.ScSpecTypeScSpecTypeBytesN, BytesN: &xdr.ScSpecTypeBytesN{N: 5}}, bytes, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := typeMatches(tt.def, tt.val); got != tt.want {
+				t.Fatalf("typeMatches = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
