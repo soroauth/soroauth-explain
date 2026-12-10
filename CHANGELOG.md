@@ -29,6 +29,11 @@ a breaking change and is listed here as one.
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments
   when called.
+- `spec.RPC.Wasm` (and so `Spec`, `Fetch` and `--rpc`) accepted whatever entry the RPC returned for a
+  contract's instance key, so an RPC answering with another contract's instance yielded that contract's
+  spec: its code hashes to the wasm hash in the instance the same response supplied. The entry must now
+  carry the requested contract, key and durability, or the fetch fails with the new `spec.ErrWrongEntry`
+  and the call is explained as it would be without a spec.
 
 ## [0.1.0] - 2026-09-29
 

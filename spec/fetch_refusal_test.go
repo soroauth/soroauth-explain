@@ -208,3 +208,53 @@ func TestRPCNotAddressMakesNoRequest(t *testing.T) {
 		t.Fatalf("%d requests sent for addresses that are not contracts", sent)
 	}
 }
+
+// TestRPCRefusesEntryForAnotherKey: an RPC that answers the instance key with
+// a different contract's instance, or with this contract's temporary entry
+// under the instance key, is refused with ErrWrongEntry. Before this check,
+// the first case returned the other contract's spec: its code hashes to the
+// wasm hash in the instance the same response supplied, so the hash check
+// alone could not tell.
+func TestRPCRefusesEntryForAnotherKey(t *testing.T) {
+	wasm := loadOracle(t)
+	hash := xdr.Hash(sha256.Sum256(wasm))
+
+	tests := map[string]func(addr, other xdr.ScAddress) xdr.LedgerEntryData{
+		"other_contract": func(_, other xdr.ScAddress) xdr.LedgerEntryData {
+			return instance(other, wasmExe(&hash))
+		},
+		"temporary_durability": func(addr, _ xdr.ScAddress) xdr.LedgerEntryData {
+			d := instance(addr, wasmExe(&hash))
+			d.ContractData.Durability = xdr.ContractDataDurabilityTemporary
+			return d
+		},
+		"other_key": func(addr, _ xdr.ScAddress) xdr.LedgerEntryData {
+			d := instance(addr, wasmExe(&hash))
+			sym := xdr.ScSymbol("Admin")
+			d.ContractData.Key = xdr.ScVal{Type: xdr.ScValTypeScvSymbol, Sym: &sym}
+			return d
+		},
+	}
+	for name, served := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeRPC{entries: map[string]xdr.LedgerEntryData{}, raw: map[string]string{}}
+			c, addr := contractAddr(t, 9)
+			_, other := contractAddr(t, 10)
+			f.put(t, instanceKey(addr), served(addr, other))
+			f.put(t, codeKey(hash), codeEntry(hash, wasm))
+			srv := httptest.NewServer(f)
+			defer srv.Close()
+
+			s, err := RPC{URL: srv.URL}.Spec(context.Background(), c)
+			if !errors.Is(err, ErrWrongEntry) {
+				t.Fatalf("err = %v, want ErrWrongEntry", err)
+			}
+			if s.Len() != 0 {
+				t.Fatalf("a refused fetch returned a spec with %d functions", s.Len())
+			}
+			if f.requests != 1 {
+				t.Fatalf("%d requests, want 1: the code must not be fetched for a wrong instance", f.requests)
+			}
+		})
+	}
+}
