@@ -29,6 +29,14 @@ a breaking change and is listed here as one.
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments
   when called.
+- `Explain` panicked on an account address whose `AccountId` has a nil ed25519 key, in the credentials,
+  a delegate, a called contract or a deployer, and `spec.Contracts` (and so `spec.RPC.Fetch`) panicked on
+  one in the call tree. Each is now refused with `ErrEmptyArm`, or skipped by `spec.Contracts`; as an
+  argument value it renders `opaque`. Decoded XDR cannot produce such a value; an entry built in Go can.
+- A nil arm that `soroauth.Inspect` reads (a nil credentials arm, a nil root `ContractFn`, or a
+  credentials, delegate or root contract address with no payload) now matches `ErrEmptyArm`, as the same
+  arm in a sub-invocation already did. Delegates nested deeper than the depth limit are refused with
+  `ErrDepthLimit` before `Inspect` walks them.
 
 ## [0.1.0] - 2026-09-29
 

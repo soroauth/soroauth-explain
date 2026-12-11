@@ -6,6 +6,7 @@ import (
 	"math/big"
 	"strconv"
 
+	"github.com/soroauth/soroauth-explain/internal/scaddr"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -329,7 +330,16 @@ func (v *value) merge(child value) {
 // the signer agree on every address. FormatAddress refuses muxed,
 // claimable-balance and liquidity-pool addresses; those are opaque here
 // rather than rendered by a second, hand-rolled encoder.
+//
+// An account or contract address with its payload missing is opaque in the
+// same way, and is checked before FormatAddress, which panics on an account
+// address with no key (see internal/scaddr).
 func renderAddress(a xdr.ScAddress) value {
+	if _, empty := scaddr.Empty(a); empty {
+		name := addressTypeName(a.Type)
+		return opaqueValue("address("+name+")",
+			"An address of type "+name+" is not rendered.")
+	}
 	s, err := soroauth.FormatAddress(a)
 	if err != nil {
 		name := addressTypeName(a.Type)

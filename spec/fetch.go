@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/soroauth/soroauth-explain/internal/scaddr"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -135,9 +136,13 @@ func Contracts(entry xdr.SorobanAuthorizationEntry) []string {
 		}
 		visited++
 		if fn, ok := inv.Function.GetContractFn(); ok {
-			if c, err := soroauth.FormatAddress(fn.ContractAddress); err == nil && !seen[c] {
-				seen[c] = true
-				out = append(out, c)
+			// An address with no payload names no contract to fetch, and
+			// FormatAddress can panic on one (see internal/scaddr).
+			if _, empty := scaddr.Empty(fn.ContractAddress); !empty {
+				if c, err := soroauth.FormatAddress(fn.ContractAddress); err == nil && !seen[c] {
+					seen[c] = true
+					out = append(out, c)
+				}
 			}
 		}
 		for _, sub := range inv.SubInvocations {
