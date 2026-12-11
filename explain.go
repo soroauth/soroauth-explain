@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/soroauth/soroauth-explain/interfaces"
+	"github.com/soroauth/soroauth-explain/internal/scaddr"
 	"github.com/soroauth/soroauth-explain/spec"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -151,6 +152,9 @@ func Explain(entry xdr.SorobanAuthorizationEntry, opts ...Option) (Explanation, 
 		return Explanation{}, fmt.Errorf("explain: explain entry: max nodes %d is below 1", o.maxNodes)
 	}
 
+	if err := checkInspectedArms(entry, o.maxDepth); err != nil {
+		return Explanation{}, fmt.Errorf("explain: explain entry: %w", err)
+	}
 	info, err := soroauth.Inspect(entry)
 	if err != nil {
 		if errors.Is(err, soroauth.ErrUnsupportedCredentials) {
@@ -187,6 +191,93 @@ func Explain(entry xdr.SorobanAuthorizationEntry, opts ...Option) (Explanation, 
 		exp.Confidence = Floor(exp.Confidence, delegates[i].Confidence)
 	}
 	return exp, nil
+}
+
+// checkInspectedArms refuses, before soroauth.Inspect sees the entry, any
+// union arm Inspect reads whose discriminant is set but whose value is
+// missing, and any delegate nested deeper than maxDepth.
+//
+// Inspect refuses every such arm too, but at soroauth-go v0.1.0 with errors
+// that match no sentinel (inspect.go:141 for a nil root contract_fn,
+// preimage.go:31-43 for a nil credentials arm, address.go:91-102 for an
+// address with no payload), so a nil arm at the root failed
+// errors.Is(err, ErrEmptyArm) while the same arm in a sub-invocation passed.
+// And one such arm, an account address with a nil key, panics inside it
+// (see internal/scaddr). Checking first makes both behave like every other
+// empty arm: refused with ErrEmptyArm.
+//
+// Inspect walks delegates with no depth bound (inspect.go:50-71), so the walk
+// here carries maxDepth and refuses past it with ErrDepthLimit, the same
+// refusal explainDelegates gives such an entry after Inspect. This checks
+// arms only; it does not re-derive structure, which still comes from Inspect.
+func checkInspectedArms(entry xdr.SorobanAuthorizationEntry, maxDepth int) error {
+	var creds *xdr.SorobanAddressCredentials
+	var delegates []xdr.SorobanDelegateSignature
+	switch c := entry.Credentials; c.Type {
+	case xdr.SorobanCredentialsTypeSorobanCredentialsAddress:
+		if c.Address == nil {
+			return emptyArm("address credentials")
+		}
+		creds = c.Address
+	case xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2:
+		if c.AddressV2 == nil {
+			return emptyArm("address_v2 credentials")
+		}
+		creds = c.AddressV2
+	case xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates:
+		if c.AddressWithDelegates == nil {
+			return emptyArm("address_with_delegates credentials")
+		}
+		creds = &c.AddressWithDelegates.AddressCredentials
+		delegates = c.AddressWithDelegates.Delegates
+	}
+	if creds != nil {
+		if arm, ok := scaddr.Empty(creds.Address); ok {
+			return emptyArm("credentials address " + arm)
+		}
+	}
+	if err := checkDelegateArms(delegates, 1, maxDepth); err != nil {
+		return err
+	}
+
+	fn := entry.RootInvocation.Function
+	if fn.Type == xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn {
+		if fn.ContractFn == nil {
+			return emptyArm("contract_fn")
+		}
+		if arm, ok := scaddr.Empty(fn.ContractFn.ContractAddress); ok {
+			return emptyArm("contract address " + arm)
+		}
+	}
+	return nil
+}
+
+func checkDelegateArms(nodes []xdr.SorobanDelegateSignature, depth, maxDepth int) error {
+	if len(nodes) == 0 {
+		return nil
+	}
+	if depth > maxDepth {
+		return fmt.Errorf("%w (limit %d)", ErrDepthLimit, maxDepth)
+	}
+	for i := range nodes {
+		if arm, ok := scaddr.Empty(nodes[i].Address); ok {
+			return emptyArm("delegate address " + arm)
+		}
+		if err := checkDelegateArms(nodes[i].NestedDelegates, depth+1, maxDepth); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// formatAddress is soroauth.FormatAddress behind the scaddr.Empty check, so
+// an address with a missing payload is refused with ErrEmptyArm instead of
+// with an unclassified error, or a panic.
+func formatAddress(a xdr.ScAddress, what string) (string, error) {
+	if arm, ok := scaddr.Empty(a); ok {
+		return "", emptyArm(what + " " + arm)
+	}
+	return soroauth.FormatAddress(a)
 }
 
 // explainDelegates describes each delegate node. Under CAP-71-01 the account
@@ -303,7 +394,7 @@ func pluralArguments(n int) string {
 // signature is interpreted by explainKnown; anything else is opaque, with its
 // arguments shown as raw values.
 func (w *walker) explainContractFn(fn xdr.InvokeContractArgs, depth int, o options) (Action, []string, error) {
-	contract, err := soroauth.FormatAddress(fn.ContractAddress)
+	contract, err := formatAddress(fn.ContractAddress, "contract address")
 	if err != nil {
 		return Action{}, nil, err
 	}
@@ -390,7 +481,7 @@ func (w *walker) explainCreateContract(pre xdr.ContractIdPreimage, exe xdr.Contr
 		if pre.FromAddress == nil {
 			return Action{}, nil, emptyArm("contract id preimage from address")
 		}
-		deployer, err := soroauth.FormatAddress(pre.FromAddress.Address)
+		deployer, err := formatAddress(pre.FromAddress.Address, "deployer address")
 		if err != nil {
 			return Action{}, nil, err
 		}

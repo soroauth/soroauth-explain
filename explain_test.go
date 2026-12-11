@@ -672,3 +672,138 @@ func TestWithAssetsCopiesInput(t *testing.T) {
 		t.Fatalf("confidence %s: WithAssets kept a reference to the caller's slice", exp.Confidence)
 	}
 }
+
+// TestExplainEmptyArmMatchesSentinel: ErrEmptyArm is documented for a nil
+// arm such as a contract call with a nil ContractFn. soroauth.Inspect refuses
+// the arms it reads with errors that match no sentinel, so before this test
+// a nil root ContractFn failed errors.Is(err, ErrEmptyArm) while the same nil
+// arm in a sub-invocation passed it, and an account address with a nil key
+// panicked inside Inspect. Every case must now return ErrEmptyArm, naming the
+// arm, without panicking.
+func TestExplainEmptyArmMatchesSentinel(t *testing.T) {
+	contract := contractAddress(testContractKey)
+	call := callInvocation(contract, "f", nil)
+	noContractID := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract}
+	noAccountID := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount}
+	noKey := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &xdr.AccountId{Type: xdr.PublicKeyTypePublicKeyTypeEd25519}}
+	nilRoot := xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+		Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn}}
+
+	withCredsAddress := func(a xdr.ScAddress) xdr.SorobanAuthorizationEntry {
+		e := addressEntry(call)
+		e.Credentials.Address.Address = a
+		return e
+	}
+	withDelegate := func(a xdr.ScAddress, nestedDepth int) xdr.SorobanAuthorizationEntry {
+		e := delegatesEntry(call)
+		d := &e.Credentials.AddressWithDelegates.Delegates[0]
+		for range nestedDepth {
+			d = &d.NestedDelegates[0]
+		}
+		d.Address = a
+		return e
+	}
+	deployFrom := func(a xdr.ScAddress) xdr.SorobanAuthorizedInvocation {
+		inv := createInvocation(contract, nil)
+		inv.Function.CreateContractHostFn.ContractIdPreimage.FromAddress.Address = a
+		return inv
+	}
+
+	tests := []struct {
+		name  string
+		entry xdr.SorobanAuthorizationEntry
+		arm   string
+	}{
+		{"nil_root_contract_fn", addressEntry(nilRoot), "contract_fn"},
+		{"nil_root_contract_fn_source_account", sourceAccountEntry(nilRoot), "contract_fn"},
+		{"nil_address_credentials", xdr.SorobanAuthorizationEntry{Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddress}, RootInvocation: call}, "address credentials"},
+		{"nil_address_v2_credentials", xdr.SorobanAuthorizationEntry{Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2}, RootInvocation: call}, "address_v2 credentials"},
+		{"nil_address_with_delegates_credentials", xdr.SorobanAuthorizationEntry{Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates}, RootInvocation: call}, "address_with_delegates credentials"},
+		{"credentials_contract_no_id", withCredsAddress(noContractID), "credentials address contract"},
+		{"credentials_account_no_id", withCredsAddress(noAccountID), "credentials address account"},
+		{"credentials_account_no_key", withCredsAddress(noKey), "credentials address account ed25519"},
+		{"delegate_no_id", withDelegate(noContractID, 0), "delegate address contract"},
+		{"nested_delegate_no_key", withDelegate(noKey, 1), "delegate address account ed25519"},
+		{"root_contract_no_id", addressEntry(callInvocation(noContractID, "f", nil)), "contract address contract"},
+		{"root_contract_account_no_key", addressEntry(callInvocation(noKey, "f", nil)), "contract address account ed25519"},
+		{"sub_contract_no_id", addressEntry(callInvocation(contract, "f", nil, callInvocation(noContractID, "g", nil))), "contract address contract"},
+		{"sub_contract_account_no_key", addressEntry(callInvocation(contract, "f", nil, callInvocation(noKey, "g", nil))), "contract address account ed25519"},
+		{"deployer_no_key", addressEntry(deployFrom(noKey)), "deployer address account ed25519"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// These entries cannot be marshalled (the SDK's encoder
+			// dereferences the missing arm), which is why decoded XDR never
+			// produces them, so there are no bytes to compare for mutation.
+			_, err := Explain(tt.entry)
+			if !errors.Is(err, ErrEmptyArm) {
+				t.Fatalf("err = %v, want ErrEmptyArm", err)
+			}
+			if msg := err.Error(); !strings.HasPrefix(msg, "explain: ") || !strings.HasSuffix(msg, "union arm is empty: "+tt.arm) {
+				t.Fatalf("error %q does not name arm %q", msg, tt.arm)
+			}
+		})
+	}
+}
+
+// TestExplainEmptyAddressArgumentIsOpaque: an argument address with its
+// payload missing renders opaque, like other unrendered addresses, rather
+// than panicking inside FormatAddress.
+func TestExplainEmptyAddressArgumentIsOpaque(t *testing.T) {
+	noKey := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &xdr.AccountId{Type: xdr.PublicKeyTypePublicKeyTypeEd25519}}
+	exp, err := Explain(addressEntry(callInvocation(contractAddress(testContractKey), "f", []xdr.ScVal{addrVal(noKey)})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, exp)
+	if exp.Confidence != ConfidenceOpaque {
+		t.Fatalf("confidence %s, want opaque", exp.Confidence)
+	}
+	for _, f := range exp.Actions[0].Fields {
+		if f.Value == "address(account)" && f.Confidence == ConfidenceOpaque {
+			return
+		}
+	}
+	t.Fatalf("no opaque address(account) field in %+v", exp.Actions[0].Fields)
+}
+
+// TestExplainDelegateDepthRefusedBeforeInspect: Inspect walks delegates
+// without a depth bound, so Explain refuses delegates nested past its depth
+// limit before calling it, with the same error explainDelegates gives.
+func TestExplainDelegateDepthRefusedBeforeInspect(t *testing.T) {
+	entry := delegatesEntry(callInvocation(contractAddress(testContractKey), "f", nil))
+	// delegatesEntry nests to depth 2.
+	if _, err := Explain(entry, WithMaxDepth(1)); !errors.Is(err, ErrDepthLimit) {
+		t.Fatalf("depth 2 under limit 1: err = %v, want ErrDepthLimit", err)
+	}
+	if _, err := Explain(entry, WithMaxDepth(2)); err != nil {
+		t.Fatalf("depth 2 under limit 2: %v", err)
+	}
+}
+
+// TestExplainNonEmptyRefusalNotEmptyArm: the arm check must not claim
+// ErrEmptyArm for a refusal that has nothing to do with an empty arm, such
+// as an address kind FormatAddress does not support.
+func TestExplainNonEmptyRefusalNotEmptyArm(t *testing.T) {
+	pool := xdr.PoolId{0x01}
+	lp := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeLiquidityPool, LiquidityPoolId: &pool}
+	tests := map[string]xdr.SorobanAuthorizationEntry{
+		"root_contract_is_pool": addressEntry(callInvocation(lp, "f", nil)),
+		"sub_contract_is_pool":  addressEntry(callInvocation(contractAddress(testContractKey), "f", nil, callInvocation(lp, "g", nil))),
+		"unknown_root_function": addressEntry(xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{Type: 77}}),
+	}
+	for name, entry := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := Explain(entry)
+			if err == nil {
+				t.Fatal("explained an entry Inspect or the walk should refuse")
+			}
+			if errors.Is(err, ErrEmptyArm) {
+				t.Fatalf("err = %v matches ErrEmptyArm, but no arm is empty", err)
+			}
+		})
+	}
+}

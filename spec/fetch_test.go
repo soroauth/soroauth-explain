@@ -222,3 +222,17 @@ func TestContractsBounded(t *testing.T) {
 		t.Fatalf("%d contracts, want the bound %d", len(got), maxContracts)
 	}
 }
+
+// TestContractsSkipsEmptyAddresses: an address with its payload missing names
+// no contract, and Contracts skips it rather than handing it to
+// soroauth.FormatAddress, which panics on an account address with no key
+// (see internal/scaddr).
+func TestContractsSkipsEmptyAddresses(t *testing.T) {
+	want, real := contractAddr(t, 1)
+	noKey := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &xdr.AccountId{Type: xdr.PublicKeyTypePublicKeyTypeEd25519}}
+	noID := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract}
+	got := Contracts(xdr.SorobanAuthorizationEntry{RootInvocation: call(noKey, "f", call(noID, "g"), call(real, "h"))})
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("Contracts = %v, want [%s]", got, want)
+	}
+}
