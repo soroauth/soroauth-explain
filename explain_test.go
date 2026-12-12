@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/soroauth/soroauth-explain/interfaces"
+	"github.com/soroauth/soroauth-explain/spec"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -556,6 +558,12 @@ func TestScaleDecimal(t *testing.T) {
 		"-123456789": "-12.3456789",
 		"170141183460469231731687303715884105727":  "17014118346046923173168730371588.4105727",
 		"-170141183460469231731687303715884105728": "-17014118346046923173168730371588.4105728",
+		// Not an integer: returned unchanged rather than scaled or guessed.
+		"":     "",
+		"12.5": "12.5",
+		"0x10": "0x10",
+		"1e9":  "1e9",
+		"--1":  "--1",
 	} {
 		if got := scaleDecimal(in, 7); got != want {
 			t.Errorf("scaleDecimal(%s) = %s, want %s", in, got, want)
@@ -670,5 +678,144 @@ func TestWithAssetsCopiesInput(t *testing.T) {
 	exp := explainChecked(t, entry, WithNetwork(publicPassphrase), opt)
 	if exp.Confidence != ConfidenceDecoded {
 		t.Fatalf("confidence %s: WithAssets kept a reference to the caller's slice", exp.Confidence)
+	}
+}
+
+// TestExplainKnownAndNamedLimits: a call the registry recognises, or one
+// a spec names, is still bounded by the depth and node limits. Hitting a
+// limit part-way through its arguments is an error, never a half-rendered
+// action. Each case stops at a different argument, so each covers a
+// different refusal in explainKnown or explainNamed.
+func TestExplainKnownAndNamedLimits(t *testing.T) {
+	nativeSAC := sacAddress(t, xdr.MustNewNativeAsset(), testnetPassphrase)
+	transfer := addressEntry(callInvocation(nativeSAC, "transfer", transferArgs()))
+
+	arbitrary := contractAddress(testContractKey)
+	arbitraryID, err := soroauth.FormatAddress(arbitrary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := addressEntry(callInvocation(arbitrary, "set", []xdr.ScVal{u32Val(1), u32Val(2)}))
+	specs := WithSpecs(map[string]spec.Spec{arbitraryID: builtSpec(t,
+		specFn("set", specIn("a", xdr.ScSpecTypeScSpecTypeU32), specIn("b", xdr.ScSpecTypeScSpecTypeU32)))})
+
+	tests := []struct {
+		name  string
+		entry xdr.SorobanAuthorizationEntry
+		opts  []Option
+		want  error
+	}{
+		// One node for the invocation, one each for from and to, one for
+		// the amount: two nodes stop at "to", three stop at the amount.
+		{"known_address_over_node_limit", transfer, []Option{WithNetwork(testnetPassphrase), WithMaxNodes(2)}, ErrNodeLimit},
+		{"known_amount_over_node_limit", transfer, []Option{WithNetwork(testnetPassphrase), WithMaxNodes(3)}, ErrNodeLimit},
+		{"known_unidentified_amount_over_node_limit", transfer, []Option{WithMaxNodes(3)}, ErrNodeLimit},
+		{"known_argument_over_depth_limit", transfer, []Option{WithNetwork(testnetPassphrase), WithMaxDepth(1)}, ErrDepthLimit},
+		{"named_argument_over_node_limit", named, []Option{specs, WithMaxNodes(2)}, ErrNodeLimit},
+		{"named_argument_over_depth_limit", named, []Option{specs, WithMaxDepth(1)}, ErrDepthLimit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp, err := Explain(tt.entry, tt.opts...)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if !strings.HasPrefix(err.Error(), "explain: ") {
+				t.Fatalf("error %q is not wrapped with the package prefix", err)
+			}
+			if len(exp.Actions) != 0 || exp.Confidence != "" {
+				t.Fatalf("a refused entry returned a rendering: %+v", exp)
+			}
+		})
+	}
+
+	// The same calls fit when the limits allow every argument, so the
+	// cases above fail because of the limit and not for another reason.
+	for name, opts := range map[string][]Option{
+		"known": {WithNetwork(testnetPassphrase), WithMaxNodes(4), WithMaxDepth(2)},
+		"named": {specs, WithMaxNodes(3), WithMaxDepth(2)},
+	} {
+		t.Run(name+"_fits", func(t *testing.T) {
+			entry := transfer
+			if name == "named" {
+				entry = named
+			}
+			exp := explainChecked(t, entry, opts...)
+			if want := map[string]ActionKind{"known": "token_transfer", "named": ActionInvokeContract}[name]; exp.Actions[0].Kind != want {
+				t.Fatalf("kind %s, want %s", exp.Actions[0].Kind, want)
+			}
+			if _, ok := fieldByName(exp.Actions[0], "arg[0]:a"); name == "named" && !ok {
+				t.Fatalf("the spec did not name the arguments: %+v", exp.Actions[0].Fields)
+			}
+		})
+	}
+}
+
+// TestExplainKnownLimitOnLastArgument: every SEP-41 signature ends in an
+// amount or a ledger, and charging that scalar re-trips a limit already hit
+// by an earlier address, which would hide a dropped error from the address.
+// A signature ending in an address (CAP-46-6's set_admin, for one) has no
+// such backstop, so this swaps one in and requires the address's own limit
+// error to stop the call.
+func TestExplainKnownLimitOnLastArgument(t *testing.T) {
+	saved := registry
+	t.Cleanup(func() { registry = saved })
+	registry = interfaces.New(interfaces.Signature{
+		Interface: "test", Kind: "test_set_admin", Function: "set_admin",
+		Params: []interfaces.Param{{Name: "new_admin", Type: interfaces.ArgAddress}},
+		// Templates kept to words summaryVocabulary already allows; the
+		// wording is not under test here.
+		AssetSummary: "{asset} to {new_admin}",
+		Summary:      "{contract} to {new_admin}",
+	})
+	nativeSAC := sacAddress(t, xdr.MustNewNativeAsset(), testnetPassphrase)
+	entry := addressEntry(callInvocation(nativeSAC, "set_admin", []xdr.ScVal{addrVal(accountAddress(otherKey))}))
+
+	if exp := explainChecked(t, entry, WithNetwork(testnetPassphrase), WithMaxNodes(2)); exp.Actions[0].Kind != "test_set_admin" {
+		t.Fatalf("the swapped-in signature did not match: %+v", exp.Actions[0])
+	}
+	for name, opt := range map[string]Option{"nodes": WithMaxNodes(1), "depth": WithMaxDepth(1)} {
+		t.Run(name, func(t *testing.T) {
+			exp, err := Explain(entry, WithNetwork(testnetPassphrase), opt)
+			if !errors.Is(err, ErrNodeLimit) && !errors.Is(err, ErrDepthLimit) {
+				t.Fatalf("err = %v, want a limit error; got %+v", err, exp)
+			}
+			if len(exp.Actions) != 0 {
+				t.Fatalf("a refused entry returned a rendering: %+v", exp)
+			}
+		})
+	}
+}
+
+// TestExplainNamedCarriesValueNotes: when a spec-named argument's value is
+// itself not understood, the reason reaches Unexplained, attributed to the
+// argument, and the action floors to that value's confidence.
+func TestExplainNamedCarriesValueNotes(t *testing.T) {
+	arbitrary := contractAddress(testContractKey)
+	arbitraryID, err := soroauth.FormatAddress(arbitrary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := WithSpecs(map[string]spec.Spec{arbitraryID: builtSpec(t,
+		specFn("put", specIn("key", xdr.ScSpecTypeScSpecTypeVal)))})
+	entry := addressEntry(callInvocation(arbitrary, "put", []xdr.ScVal{symVal("a\x1bb")}))
+
+	exp := explainChecked(t, entry, specs)
+	a := exp.Actions[0]
+	if _, ok := fieldByName(a, "arg[0]:key"); !ok {
+		t.Fatalf("the spec did not name the argument: %+v", a.Fields)
+	}
+	if a.Confidence != ConfidenceOpaque || exp.Confidence != ConfidenceOpaque {
+		t.Fatalf("confidence action %s, explanation %s; an opaque value must floor the call", a.Confidence, exp.Confidence)
+	}
+	prefix := "Argument 0 of put on " + arbitraryID + ": "
+	found := false
+	for _, n := range exp.Unexplained {
+		if strings.HasPrefix(n, prefix) && len(n) > len(prefix) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the value's note did not reach Unexplained: %q", exp.Unexplained)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	explain "github.com/soroauth/soroauth-explain"
 	"github.com/soroauth/soroauth-explain/internal/snapshot"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/network"
@@ -734,4 +735,73 @@ func TestCLIRPC(t *testing.T) {
 			}
 		}
 	})
+}
+
+// failingReader is stdin that cannot be read.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("device unplugged") }
+
+// TestCLIFailurePaths: every way the explain command can fail after its
+// flags parse exits non-zero with nothing on stdout, so a caller piping
+// stdout into a parser never reads a partial result (SECURITY.md).
+func TestCLIFailurePaths(t *testing.T) {
+	t.Run("stdin_read_error", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"--entry", "-"}, failingReader{}, &out, &errOut)
+		if code != exitError || out.Len() != 0 || !strings.Contains(errOut.String(), "read stdin: device unplugged") {
+			t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+		}
+	})
+
+	// The decoder's depth limit bites before Explain's, so a deep entry never
+	// reaches Explain. A wide one does: it decodes well under the size limit,
+	// then has more nodes than explain.DefaultMaxNodes, and that refusal must
+	// not reach stdout.
+	args := make([]xdr.ScVal, explain.DefaultMaxNodes)
+	for i := range args {
+		u := xdr.Uint32(i)
+		args[i] = xdr.ScVal{Type: xdr.ScValTypeScvU32, U32: &u}
+	}
+	id := xdr.ContractId{1}
+	wide, err := xdr.MarshalBase64(xdr.SorobanAuthorizationEntry{
+		Credentials: xdr.SorobanCredentials{Type: xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount},
+		RootInvocation: xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
+			ContractFn: &xdr.InvokeContractArgs{
+				ContractAddress: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &id},
+				FunctionName:    "f",
+				Args:            args,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeEntry(wide); err != nil {
+		t.Fatalf("the case must decode to reach Explain: %v", err)
+	}
+	for name, format := range map[string][]string{"text": nil, "json": {"--json"}, "strict": {"--strict"}} {
+		t.Run("explain_refuses_"+name, func(t *testing.T) {
+			out, errOut, code := runCLI(t, "", append([]string{"--entry", wide}, format...)...)
+			if code != exitError || out != "" || !strings.Contains(errOut, explain.ErrNodeLimit.Error()) {
+				t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+	}
+}
+
+// TestCLIHelpAfterFlags: -h or --help anywhere on the explain command line
+// prints the usage and exits 0 without explaining anything, even when an
+// entry is also given.
+func TestCLIHelpAfterFlags(t *testing.T) {
+	e := loadEntry(t, "built_native_sac_transfer")
+	for _, h := range []string{"-h", "--help"} {
+		t.Run(h, func(t *testing.T) {
+			out, errOut, code := runCLI(t, "", "--json", "--entry", e.EntryXDR, h)
+			if code != exitOK || out != "" || !strings.Contains(errOut, "--entry") {
+				t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+	}
 }
