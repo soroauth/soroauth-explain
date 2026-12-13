@@ -255,6 +255,62 @@ func TestCLINetworkNames(t *testing.T) {
 	}
 }
 
+// TestCLINetworkNote checks that a --network value that is neither a known
+// name nor shaped like a passphrase gets a note on stderr, and that the note
+// changes nothing else: stdout carries only the rendering, the exit status is
+// the same, and no value earns a label it would not have earned without it.
+func TestCLINetworkNote(t *testing.T) {
+	e := loadEntry(t, "built_native_sac_transfer")
+	tests := []struct {
+		name      string
+		args      []string
+		wantNote  bool
+		wantHint  string // "" for no "did you mean"
+		wantCode  int
+		wantLabel bool
+	}{
+		{name: "testnet", args: []string{"--network", "testnet"}, wantLabel: true},
+		{name: "testnet json", args: []string{"--network", "testnet", "--json"}, wantLabel: true},
+		{name: "public", args: []string{"--network", "public"}},
+		{name: "no network", args: nil},
+		{name: "sdk test passphrase", args: []string{"--network", network.TestNetworkPassphrase}, wantLabel: true},
+		{name: "sdk future passphrase", args: []string{"--network", network.FutureNetworkPassphrase}},
+		{name: "private passphrase", args: []string{"--network", "Standalone Network ; February 2017"}},
+		{name: "misspelled", args: []string{"--network", "tesnet"}, wantNote: true},
+		{name: "unknown name", args: []string{"--network", "mainnet"}, wantNote: true},
+		{name: "wrong case", args: []string{"--network", "Testnet"}, wantNote: true, wantHint: "did you mean testnet?"},
+		{name: "wrong case public", args: []string{"--network", "PUBLIC"}, wantNote: true, wantHint: "did you mean public?"},
+		{name: "padded", args: []string{"--network", " testnet "}, wantNote: true, wantHint: "did you mean testnet?"},
+		{name: "misspelled strict", args: []string{"--network", "tesnet", "--strict"}, wantNote: true, wantCode: exitNotDecoded},
+		{name: "misspelled json", args: []string{"--network", "tesnet", "--json"}, wantNote: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"--entry", e.EntryXDR}, tt.args...)
+			stdout, stderr, code := runCLI(t, "", args...)
+			if code != tt.wantCode {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, tt.wantCode, stderr)
+			}
+			if got := strings.Contains(stderr, "is not testnet or public"); got != tt.wantNote {
+				t.Errorf("note on stderr = %v, want %v; stderr: %q", got, tt.wantNote, stderr)
+			}
+			if tt.wantHint != "" && !strings.Contains(stderr, tt.wantHint) {
+				t.Errorf("stderr lacks %q: %q", tt.wantHint, stderr)
+			}
+			if tt.wantHint == "" && strings.Contains(stderr, "did you mean") {
+				t.Errorf("unexpected hint: %q", stderr)
+			}
+			if strings.Contains(stdout, "soroauth-explain:") || strings.Contains(stdout, "is not testnet or public") {
+				t.Errorf("diagnostic leaked onto stdout: %q", stdout)
+			}
+			labelled := strings.Contains(stdout, "asset    = native") || strings.Contains(stdout, `"value": "native"`)
+			if labelled != tt.wantLabel {
+				t.Errorf("labelled %v, want %v", labelled, tt.wantLabel)
+			}
+		})
+	}
+}
+
 func TestCLIUsage(t *testing.T) {
 	e := loadEntry(t, "built_unknown_function")
 	tests := []struct {

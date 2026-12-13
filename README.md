@@ -263,6 +263,9 @@ soroauth-explain completions --shell bash|zsh|fish
 
 - `--entry -` reads the entry from stdin and trims surrounding whitespace, so it composes with other tools'
   output.
+- `--network` takes `testnet`, `public`, or a passphrase used verbatim. A value that is neither name and
+  does not look like a passphrase (it has no ` ; `), such as `tesnet` or `Testnet`, is still used verbatim,
+  but gets a note on stderr, since it will label no contract. Stdout and the exit status do not change.
 - `--asset` is repeatable. `native` is always a candidate. A value that is not `CODE:ISSUER` is a usage
   error.
 - `--rpc <url>` is the only thing that makes the tool use the network, and only when given. It fetches
