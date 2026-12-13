@@ -97,6 +97,35 @@ func networkPassphrase(name string) string {
 	return name
 }
 
+// networkNote returns a diagnostic for a --network value that is neither one
+// of the names networkPassphrase knows nor shaped like a passphrase, and ""
+// otherwise.
+//
+// Such a value is still used verbatim, as before: refusing it would turn away
+// a private network's passphrase, and the guess "you meant testnet" is
+// exactly the kind this tool does not make. But a mistyped name ("tesnet",
+// "Testnet", "mainnet") derives no Stellar Asset Contract ID, so every token
+// renders "not identified on this network" with nothing to say the network
+// was never recognised. The note says so on stderr; stdout and the exit
+// status do not change.
+//
+// "Shaped like a passphrase" means it contains " ; ", which every passphrase
+// the SDK defines does (go-stellar-sdk v0.7.3 network/main.go:16,18,20). The
+// check only decides whether to print a note, never what is labelled.
+func networkNote(name string) string {
+	if name == "" || name == "testnet" || name == "public" || strings.Contains(name, " ; ") {
+		return ""
+	}
+	note := fmt.Sprintf("--network %q is not testnet or public, so it is used verbatim as a network passphrase;"+
+		" a contract is labelled with an asset only if its ID derives from that exact passphrase", name)
+	for _, known := range []string{"testnet", "public"} {
+		if strings.EqualFold(strings.TrimSpace(name), known) {
+			note += fmt.Sprintf(" (names are case-sensitive: did you mean %s?)", known)
+		}
+	}
+	return note
+}
+
 type explainFlags struct {
 	entry   string
 	network string
@@ -197,6 +226,10 @@ func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintf(stderr, "soroauth-explain: %v\n", err)
 		return exitError
+	}
+
+	if note := networkNote(f.network); note != "" {
+		fmt.Fprintf(stderr, "soroauth-explain: %s\n", note)
 	}
 
 	var opts []explain.Option

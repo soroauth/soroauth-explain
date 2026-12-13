@@ -25,6 +25,11 @@ a breaking change and is listed here as one.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
   offline rendering, and `--strict` still fails on a spec-named call.
 
+- CLI: a `--network` value that is neither `testnet` nor `public` and does not look like a passphrase
+  (it has no ` ; `), such as `tesnet`, `Testnet` or `mainnet`, now gets a note on stderr. It is still used
+  verbatim as before, so it labels no contract; the note says why the output then says a token is "not
+  identified on this network". Stdout and exit codes are unchanged.
+
 ### Fixed
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments
