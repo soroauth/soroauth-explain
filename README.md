@@ -268,7 +268,9 @@ soroauth-explain completions --shell bash|zsh|fish
 - `--rpc <url>` is the only thing that makes the tool use the network, and only when given. It fetches
   the published spec of each contract the entry calls from that Soroban RPC and names their arguments.
   Named calls stay `partial`, so `--strict` still fails on them. If a fetch fails, the entry is explained
-  as it would be without `--rpc`, with a note on stderr.
+  as it would be without `--rpc`, with a note on stderr. The URL must be `https`; plain `http` is accepted
+  only to a loopback IP literal (`127.0.0.0/8` or `[::1]`, not `localhost`), and a redirect is held to the
+  same rule. Over plain HTTP anyone on the path could supply the spec that names the arguments.
 - `--strict` exits 3 unless the explanation is `decoded`, for use in a policy check. The rendering is
   still printed.
 - Results go to stdout and diagnostics to stderr. On failure stdout is empty. Exit codes: 0 success,

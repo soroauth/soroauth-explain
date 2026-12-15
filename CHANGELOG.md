@@ -25,6 +25,13 @@ a breaking change and is listed here as one.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
   offline rendering, and `--strict` still fails on a spec-named call.
 
+### Changed
+
+- CLI `--rpc` requires `https`. Plain `http` is accepted only to a loopback IP literal (`127.0.0.0/8` or
+  `[::1]`), and redirects are held to the same rule. Before, any `http://` URL was accepted, so anyone on
+  the path could supply the spec that names an entry's arguments. A command that passed a non-loopback
+  `http://` URL now exits 2.
+
 ### Fixed
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments

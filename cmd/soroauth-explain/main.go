@@ -45,7 +45,8 @@ flags:
   --rpc       a Soroban RPC URL. When given, this command makes network
               requests (getLedgerEntries) to that URL to fetch the published
               spec of each contract the entry calls, and uses it to name
-              arguments. Named calls stay partial; --strict still fails on
+              arguments. It must be https, or http to a loopback IP such as
+              127.0.0.1. Named calls stay partial; --strict still fails on
               them. If a fetch fails, the rest is explained as without --rpc.
               Without --rpc, nothing is sent anywhere.
   --json      print the stable JSON rendering instead of text

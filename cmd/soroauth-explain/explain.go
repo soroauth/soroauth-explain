@@ -7,6 +7,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"net/url"
 	"sort"
 	"strings"
@@ -43,6 +45,55 @@ const (
 
 // rpcTimeout bounds all of --rpc's requests for one entry together.
 const rpcTimeout = 30 * time.Second
+
+// errPlainHTTP is the refusal of an http:// --rpc URL that is not loopback.
+var errPlainHTTP = errors.New("plain http is accepted only to a loopback address (127.0.0.0/8 or [::1]); use https")
+
+// checkRPCURL accepts an https URL, or an http URL whose host is a loopback
+// IP literal.
+//
+// Over plain HTTP anyone on the path can answer with any spec. spec.RPC.Wasm
+// checks that the code it is served hashes to the code hash in the instance,
+// but both come from the same response, so that check proves consistency, not
+// origin. A spec only names arguments and never makes a call decoded, but a
+// name is still something a reader acts on, so its source should be the RPC
+// the user named. Loopback stays allowed for a local node and for tests.
+//
+// "localhost" is refused over http: it is a name, resolved at request time,
+// and this check would be trusting the resolver to keep it on the machine.
+// The literal addresses say exactly what they mean.
+func checkRPCURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.Hostname() == "" {
+		return errors.New("is not an http or https URL")
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		if ip := net.ParseIP(u.Hostname()); ip != nil && ip.IsLoopback() {
+			return nil
+		}
+		return errPlainHTTP
+	}
+	return errors.New("is not an http or https URL")
+}
+
+// rpcClient is the HTTP client --rpc uses. It applies checkRPCURL to every
+// redirect too, so an https URL cannot be redirected to plain http.
+func rpcClient() *http.Client {
+	return &http.Client{
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			if err := checkRPCURL(req.URL.String()); err != nil {
+				return fmt.Errorf("refused redirect to %s: %w", req.URL.Redacted(), err)
+			}
+			return nil
+		},
+	}
+}
 
 func sortedContracts(m map[string]error) []string {
 	out := make([]string, 0, len(m))
@@ -163,8 +214,8 @@ func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	if f.rpc != "" {
-		if u, err := url.Parse(f.rpc); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
-			fmt.Fprintf(stderr, "soroauth-explain: --rpc %q is not an http or https URL\n", f.rpc)
+		if err := checkRPCURL(f.rpc); err != nil {
+			fmt.Fprintf(stderr, "soroauth-explain: --rpc %q: %v\n", f.rpc, err)
 			fs.Usage()
 			return exitUsage
 		}
@@ -211,7 +262,7 @@ func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// fetch that fails leaves that contract unnamed; it never fails the
 		// command, and it never changes what is decoded.
 		ctx, cancel := context.WithTimeout(context.Background(), rpcTimeout)
-		specs, errs := spec.RPC{URL: f.rpc}.Fetch(ctx, entry)
+		specs, errs := spec.RPC{URL: f.rpc, Client: rpcClient()}.Fetch(ctx, entry)
 		cancel()
 		for _, c := range sortedContracts(errs) {
 			if !errors.Is(errs[c], spec.ErrNotWasm) {
