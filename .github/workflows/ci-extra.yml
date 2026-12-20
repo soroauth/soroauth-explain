@@ -28,3 +28,36 @@ jobs:
       # unavailable. Measured locally: about 15s (testnet) and 31s (public).
       - name: explain live entries
         run: go test -tags live -run 'TestLive' -v -count=1 -timeout 30m .
+
+  fuzz-spec:
+    name: fuzz the wasm spec reader (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      # The search for FuzzSection and FuzzParse (spec/fuzz_test.go), which
+      # read the wasm and spec bytes a contract deployer chose. Their seeds
+      # already run in ci.yml's ordinary `go test ./...`; the search never
+      # gates a pull request (brief section 11.7). `go test -fuzz` takes one
+      # target at a time, hence two steps. Measured locally on 2026-12-20
+      # with 4 workers over 60s each: about 168,000 execs (FuzzSection) and
+      # 34,000 execs (FuzzParse), with no failure. On a failure the last step
+      # prints the input the fuzzer wrote; commit it under
+      # spec/testdata/fuzz/<target>/ with the fix, so it runs as a seed in the
+      # ordinary suite from then on.
+      - name: fuzz Section
+        run: go test -run '^$' -fuzz '^FuzzSection$' -fuzztime 120s ./spec
+      - name: fuzz Parse
+        run: go test -run '^$' -fuzz '^FuzzParse$' -fuzztime 120s ./spec
+      - name: print the failing input
+        if: failure()
+        run: |
+          for f in spec/testdata/fuzz/*/*; do
+            [ -e "$f" ] || continue
+            echo "== $f"
+            cat "$f"
+          done
