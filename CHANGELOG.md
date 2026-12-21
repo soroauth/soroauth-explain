@@ -25,6 +25,13 @@ a breaking change and is listed here as one.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
   offline rendering, and `--strict` still fails on a spec-named call.
 
+### Changed
+
+- CLI exit codes are one table: `soroauth-explain help` (and the usage text printed on a usage error) now
+  ends with the exit statuses, and the README lists them as a table. The codes themselves are unchanged
+  (0 success, 1 error, 2 usage, 3 `--strict` and not decoded); tests produce each one from a real command
+  line and check the README table against the code.
+
 ### Fixed
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments

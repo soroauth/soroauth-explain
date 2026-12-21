@@ -271,10 +271,19 @@ soroauth-explain completions --shell bash|zsh|fish
   as it would be without `--rpc`, with a note on stderr.
 - `--strict` exits 3 unless the explanation is `decoded`, for use in a policy check. The rendering is
   still printed.
-- Results go to stdout and diagnostics to stderr. On failure stdout is empty. Exit codes: 0 success,
-  1 the entry could not be read, decoded or explained, 2 usage error, 3 `--strict` and not decoded.
+- Results go to stdout and diagnostics to stderr. On failure stdout is empty.
 - Input is decoded with this tool's own limits: at most 1 MiB decoded, checked before any base64 or XDR
   work, and a nesting depth of 64.
+
+Exit codes, also printed by `soroauth-explain help`:
+
+<!-- exit-codes -->
+| Code | Meaning |
+|---|---|
+| 0 | success: the explanation, usage or completion script was printed |
+| 1 | the entry could not be read, decoded or explained; stdout is empty |
+| 2 | usage error: an unknown flag or command, a stray argument, a missing --entry, or a malformed --asset, --rpc or --shell; stdout is empty |
+| 3 | --strict was given and the explanation is not decoded; the rendering is still printed |
 
 ## Differences from soroauth-go
 

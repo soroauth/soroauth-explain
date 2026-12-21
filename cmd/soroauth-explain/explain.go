@@ -139,7 +139,7 @@ func newExplainFlagSet(stderr io.Writer) (*flag.FlagSet, *explainFlags) {
 	f := &explainFlags{}
 	fs := flag.NewFlagSet("soroauth-explain", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	fs.Usage = func() { fmt.Fprint(stderr, usageText) }
+	fs.Usage = func() { fmt.Fprint(stderr, usage()) }
 	fs.StringVar(&f.entry, "entry", "", "the entry as base64 XDR, or - to read it from stdin")
 	fs.StringVar(&f.network, "network", "", "testnet, public, or a network passphrase")
 	fs.Var(&f.assets, "asset", "a candidate asset as CODE:ISSUER; repeat for several")

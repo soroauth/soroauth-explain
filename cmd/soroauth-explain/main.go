@@ -8,22 +8,14 @@
 // Results go to stdout and diagnostics to stderr, so stdout only ever carries
 // a result: a rendering, or nothing.
 //
-// Exit status: 0 success; 1 the entry could not be read, decoded or
-// explained; 2 usage error; 3 --strict was given and the explanation is not
-// decoded (the rendering is still printed).
+// Exit statuses are listed in one table, exitCodes in exitcodes.go, which
+// `soroauth-explain help` prints and the README carries verbatim.
 package main
 
 import (
 	"fmt"
 	"io"
 	"os"
-)
-
-const (
-	exitOK         = 0
-	exitError      = 1
-	exitUsage      = 2
-	exitNotDecoded = 3
 )
 
 const usageText = `usage:
@@ -69,7 +61,7 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		case "completions":
 			return runCompletions(args[1:], stdout, stderr)
 		case "help", "-h", "--help":
-			fmt.Fprint(stdout, usageText)
+			fmt.Fprint(stdout, usage())
 			return exitOK
 		}
 	}
