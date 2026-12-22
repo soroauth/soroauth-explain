@@ -25,6 +25,13 @@ a breaking change and is listed here as one.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
   offline rendering, and `--strict` still fails on a spec-named call.
 
+### Changed
+
+- CLI `--rpc`: a contract whose wasm is fetched but carries no `contractspecv0` section is now reported on
+  stderr as "publishes no contract spec; its arguments stay unnamed", apart from a fetch that failed. The
+  library already returned `spec.ErrNoSpec` for it in `Fetch`'s errors; that is now tested. The rendering
+  does not change.
+
 ### Fixed
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments

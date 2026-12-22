@@ -600,6 +600,10 @@ func wasmWithSpec(section []byte) []byte {
 	return append(append([]byte("\x00asm\x01\x00\x00\x00\x00"), leb(len(body))...), body...)
 }
 
+// noSpec, as a contract's spec in newFakeRPC, serves that contract a valid
+// wasm module with no contractspecv0 section at all.
+const noSpec = ""
+
 func newFakeRPC(t testing.TB, specs map[string]string) *fakeRPC {
 	t.Helper()
 	f := &fakeRPC{entries: map[string]string{}}
@@ -620,6 +624,9 @@ func newFakeRPC(t testing.TB, specs map[string]string) *fakeRPC {
 			t.Fatal(err)
 		}
 		wasm := wasmWithSpec(section)
+		if b64 == noSpec {
+			wasm = []byte("\x00asm\x01\x00\x00\x00")
+		}
 		hash := xdr.Hash(sha256.Sum256(wasm))
 		addr, err := soroauth.ParseAddress(c)
 		if err != nil {
@@ -705,8 +712,33 @@ func TestCLIRPC(t *testing.T) {
 		srv := httptest.NewServer(f)
 		defer srv.Close()
 		out, errOut, code := runCLI(t, "", "--entry", e.EntryXDR, "--network", "testnet", "--rpc", srv.URL)
-		if code != exitOK || out != string(offline["txt"]) || !strings.Contains(errOut, "--rpc: no spec for") {
+		if code != exitOK || out != string(offline["txt"]) || !strings.Contains(errOut, "--rpc: no spec for") ||
+			strings.Contains(errOut, "publishes no contract spec") {
 			t.Fatalf("code %d, stderr %q\n%s", code, errOut, out)
+		}
+	})
+	// A contract whose code is fetched but declares no interface is reported
+	// apart from a failed fetch (backlog item 43), and renders as offline.
+	t.Run("no_spec_is_reported_distinctly", func(t *testing.T) {
+		specs := map[string]string{}
+		for c := range e.Specs {
+			specs[c] = noSpec
+		}
+		f := newFakeRPC(t, specs)
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		out, errOut, code := runCLI(t, "", "--entry", e.EntryXDR, "--network", "testnet", "--rpc", srv.URL)
+		if code != exitOK || out != string(offline["txt"]) || f.requests == 0 {
+			t.Fatalf("code %d, requests %d, stderr %q\n%s", code, f.requests, errOut, out)
+		}
+		for c := range specs {
+			want := "soroauth-explain: --rpc: " + c + " publishes no contract spec; its arguments stay unnamed\n"
+			if !strings.Contains(errOut, want) {
+				t.Errorf("stderr lacks %q:\n%s", want, errOut)
+			}
+		}
+		if strings.Contains(errOut, "no spec for") {
+			t.Errorf("a spec-less contract was reported as a failed fetch:\n%s", errOut)
 		}
 	})
 	t.Run("unreachable_degrades", func(t *testing.T) {

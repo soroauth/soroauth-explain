@@ -214,7 +214,16 @@ func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		specs, errs := spec.RPC{URL: f.rpc}.Fetch(ctx, entry)
 		cancel()
 		for _, c := range sortedContracts(errs) {
-			if !errors.Is(errs[c], spec.ErrNotWasm) {
+			switch {
+			case errors.Is(errs[c], spec.ErrNotWasm):
+				// A built-in contract such as a Stellar Asset Contract has no
+				// wasm and so no spec; that is expected, not a failure.
+			case errors.Is(errs[c], spec.ErrNoSpec):
+				// The code was fetched and hash-checked, and it declares no
+				// interface. Retrying, or another RPC, would not change that,
+				// so it is worded apart from a failed fetch.
+				fmt.Fprintf(stderr, "soroauth-explain: --rpc: %s publishes no contract spec; its arguments stay unnamed\n", c)
+			default:
 				fmt.Fprintf(stderr, "soroauth-explain: --rpc: no spec for %s: %v\n", c, errs[c])
 			}
 		}
