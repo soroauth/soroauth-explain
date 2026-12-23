@@ -7,6 +7,10 @@ It is the sibling of [soroauth-go](https://github.com/soroauth/soroauth-go), whi
 bytes get signed. This project describes what those bytes authorize. It never signs anything and holds no
 keys.
 
+The two meet at the signing payload. soroauth-go hands every signer the exact preimage it is about to sign,
+so the signer can look before it signs; `soroauth-explain review` and `explain.ExplainPreimage` are that
+look. See [Review before signing, with soroauth-go](#review-before-signing-with-soroauth-go).
+
 Status: **v0.2.0, unaudited.**
 
 ## Confidence: the one thing to understand first
@@ -395,10 +399,121 @@ Exit codes, also printed by `soroauth-explain help`:
 | Answers | Are the right bytes signed? | What do these bytes authorize? |
 | Signs | Yes | Never. No keys, no seeds, no signer. |
 | Reports | Structure: credential arm, addresses, nonce, expiration, delegate tree, signed nodes | Meaning, where it can be derived, with a confidence on every node |
-| Depends on | The Stellar Go SDK | soroauth-go (for `Inspect` and address formatting) and the SDK |
+| Depends on | The Stellar Go SDK | soroauth-go (for `Inspect`, `Preimage`, `Payload` and address formatting) and the SDK |
+| At signing time | Builds the preimage and hands it, with its payload, to a `Signer` | Checks the payload against the preimage and explains it (`ExplainPreimage`, `review`) |
 
 soroauth-explain takes the structure of an entry from soroauth-go's `Inspect` rather than decoding it a
 second way, so the two cannot disagree about the same entry. It depends on soroauth-go v0.1.0.
+
+## Review before signing, with soroauth-go
+
+soroauth-go's `Signer` receives both the preimage and its 32-byte payload, so that "a remote or hardware
+signer can inspect the whole structure it is approving rather than blind-signing a digest" (soroauth-go
+v0.1.0 `signer.go`). soroauth-explain is that inspection. Given the same two values, it:
+
+1. recomputes the payload from the preimage with soroauth-go's own `Payload`, and refuses with
+   `ErrPayloadMismatch` if they differ, so the review always describes the bytes behind the digest;
+2. checks the network the payload is bound to against `WithNetwork`, and refuses with
+   `ErrNetworkMismatch` if they differ;
+3. explains the invocation tree with the same walk `Explain` uses.
+
+A test, `TestReviewAgreesWithExplain`, builds soroauth-go's preimage for every committed case and requires
+the review to say exactly what `Explain` says about the entry: the same actions, confidence and caveats.
+
+### From the shell
+
+`soroauth payload` prints a preimage and its payload; `review --preimage -` reads that output:
+
+```sh
+soroauth payload --entry "$ENTRY" --valid-until 1000 --network testnet \
+  | soroauth-explain review --preimage - --network testnet --strict
+```
+
+For the native transfer in the worked examples, that prints:
+
+<!-- snapshot: built_native_sac_transfer.review.txt -->
+```text
+Signing payload: 9b5e3efba77a0b16aa5f15dd25bdecc3014fb5d2c7cddbddf2fa5ab5e63250e6 [decoded]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [decoded] Transfer 100.0000000 native from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6
+      contract = CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC [decoded]
+      function = transfer [decoded]
+      asset    = native [decoded]
+      from     = GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX [decoded]
+      to       = GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6 [decoded]
+      amount   = 100.0000000 (raw 1000000000) [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.
+```
+
+The payload line is the digest a hardware signer shows, so the two can be compared. A legacy payload does
+not name the signing address, and the review says so rather than guess it. `--strict` exits 3 unless the
+review is `decoded`, so a script can stop before it signs. `review` never makes a network request.
+`TestCLIReviewPipesFromSoroauth` builds soroauth-go's CLI at the pinned version and runs this pipe.
+
+### From Go
+
+<!-- example: ExampleExplainPreimage -->
+```go
+var entry xdr.SorobanAuthorizationEntry
+if err := xdr.SafeUnmarshalBase64WithOptions(entryXDR, &entry, xdr.DecodeOptions{MaxDepth: 64}); err != nil {
+	fmt.Println("decode:", err)
+	return
+}
+
+// soroauth-go builds the bytes a signer signs. These two values are
+// exactly what its AuthorizeEntry hands a soroauth.Signer.
+preimage, err := soroauth.Preimage(entry, 1000, network.TestNetworkPassphrase)
+if err != nil {
+	fmt.Println("preimage:", err)
+	return
+}
+payload, err := soroauth.Payload(preimage)
+if err != nil {
+	fmt.Println("payload:", err)
+	return
+}
+
+// soroauth-explain checks the payload against the preimage and says
+// what signing it authorizes.
+review, err := explain.ExplainPreimage(preimage, payload, explain.WithNetwork(network.TestNetworkPassphrase))
+if err != nil {
+	fmt.Println("review:", err)
+	return
+}
+fmt.Println(review.Payload)
+fmt.Println(review.Confidence)
+fmt.Println(review.Actions[0].Summary)
+```
+
+To put the review in front of a key, wrap the signer you already use. soroauth-explain has no signer of
+its own; this is a few lines in your code, with soroauth-go's `SignerFunc`:
+
+```go
+reviewed := soroauth.SignerFunc(inner.Address(), func(ctx context.Context, pre xdr.HashIdPreimage, payload [32]byte) (xdr.ScVal, error) {
+	review, err := explain.ExplainPreimage(pre, payload, explain.WithNetwork(passphrase))
+	if err != nil {
+		return xdr.ScVal{}, err
+	}
+	if review.Confidence != explain.ConfidenceDecoded {
+		return xdr.ScVal{}, errors.New("not decoded; refusing to sign")
+	}
+	return inner.Sign(ctx, pre, payload)
+})
+signed, err := soroauth.AuthorizeEntry(ctx, entry, reviewed, validUntilLedger, passphrase)
+```
+
+`TestReviewGatesSoroauthGoSigning` runs this through `AuthorizeEntry`: the native transfer is signed, and
+the impostor transfer and the unknown function are refused before the key is used. Requiring `decoded` is
+one policy; a wallet can instead show `render.ReviewText(review)` to a person and ask.
 
 ## What it does not do
 

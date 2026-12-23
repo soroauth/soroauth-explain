@@ -10,6 +10,57 @@ a breaking change and is listed here as one.
 
 ## [Unreleased]
 
+### Added
+
+- `explain.ExplainPreimage` reviews what a soroauth-go `Signer` is asked to sign. It takes the
+  `xdr.HashIdPreimage` and 32-byte payload a signer receives, refuses with `ErrPayloadMismatch` unless the
+  payload is the preimage's SHA-256, refuses with `ErrNetworkMismatch` when the preimage is bound to a
+  network other than `WithNetwork`'s, and refuses other preimage arms with `ErrNotAuthorizationPreimage`.
+  It returns an `explain.Review` whose actions, confidence and caveats equal `Explain`'s for the same
+  entry. A legacy payload names no signing address, and the review says so in `Notes`.
+- `render.ReviewText` and `render.ReviewJSON`. `ReviewJSON` is a new wire format with the same rules as
+  `render.JSON`.
+- CLI `review --preimage <base64|-> [--payload <hex>]`. `--preimage -` reads the output of soroauth-go's
+  `soroauth payload`, so the two commands pipe. It takes `--network`, `--asset`, `--json` and `--strict`,
+  and has no `--rpc`: it never makes a network request. Shell completions cover it.
+- Every authorization-entry snapshot case now also has `review.txt` and `review.json` snapshots of its
+  signing preimage.
+- CLI: a `--network` value that is neither `testnet` nor `public` and does not look like a passphrase
+  (it has no ` ; `), such as `tesnet`, `Testnet` or `mainnet`, now gets a note on stderr. It is still used
+  verbatim as before, so it labels no contract; the note says why the output then says a token is "not
+  identified on this network". Stdout and exit codes are unchanged.
+
+### Changed
+
+- CLI `--rpc` requires `https`. Plain `http` is accepted only to a loopback IP literal (`127.0.0.0/8` or
+  `[::1]`), and redirects are held to the same rule. Before, any `http://` URL was accepted, so anyone on
+  the path could supply the spec that names an entry's arguments. A command that passed a non-loopback
+  `http://` URL now exits 2.
+- CLI exit codes are one table: `soroauth-explain help` (and the usage text printed on a usage error) now
+  ends with the exit statuses, and the README lists them as a table. The codes themselves are unchanged
+  (0 success, 1 error, 2 usage, 3 `--strict` and not decoded); tests produce each one from a real command
+  line and check the README table against the code.
+- CLI `--rpc`: a contract whose wasm is fetched but carries no `contractspecv0` section is now reported on
+  stderr as "publishes no contract spec; its arguments stay unnamed", apart from a fetch that failed. The
+  library already returned `spec.ErrNoSpec` for it in `Fetch`'s errors; that is now tested. The rendering
+  does not change.
+
+### Fixed
+
+- `Explain` panicked on an account address whose `AccountId` has a nil ed25519 key, in the credentials,
+  a delegate, a called contract or a deployer, and `spec.Contracts` (and so `spec.RPC.Fetch`) panicked on
+  one in the call tree. Each is now refused with `ErrEmptyArm`, or skipped by `spec.Contracts`; as an
+  argument value it renders `opaque`. Decoded XDR cannot produce such a value; an entry built in Go can.
+- A nil arm that `soroauth.Inspect` reads (a nil credentials arm, a nil root `ContractFn`, or a
+  credentials, delegate or root contract address with no payload) now matches `ErrEmptyArm`, as the same
+  arm in a sub-invocation already did. Delegates nested deeper than the depth limit are refused with
+  `ErrDepthLimit` before `Inspect` walks them.
+- `spec.RPC.Wasm` (and so `Spec`, `Fetch` and `--rpc`) accepted whatever entry the RPC returned for a
+  contract's instance key, so an RPC answering with another contract's instance yielded that contract's
+  spec: its code hashes to the wasm hash in the instance the same response supplied. The entry must now
+  carry the requested contract, key and durability, or the fetch fails with the new `spec.ErrWrongEntry`
+  and the call is explained as it would be without a spec.
+
 ## [0.2.0] - 2026-11-02
 
 Unaudited. No breaking changes: every v0.1.0 field and flag is unchanged, and all 31 snapshot cases
@@ -25,7 +76,6 @@ v0.1.0 shipped (62 files) are byte-identical.
   contract can authorize different arguments from its parameters. On the recorded testnet sample the
   opaque share falls from 89.6% to 4.0%, and on the public sample from 98.8% to 0.0%; the decoded share
   does not change.
-
 - `explain.ExplainEnvelope` explains a whole transaction envelope (v0, v1 or fee bump): the transaction's
   own fields, what each operation invokes, and what each authorization entry authorizes. The call the
   transaction makes floors the confidence like the entries do, and an operation the library does not
@@ -36,54 +86,14 @@ v0.1.0 shipped (62 files) are byte-identical.
 - Seven snapshot cases from real testnet and public-network transactions, recorded in
   `testdata/live/envelopes.json`. Each transaction hash is recomputed from its envelope offline, and the
   live run checks every decoded action against the host's events or ledger state.
-
 - CLI `--rpc <url>`: fetches the published spec of each contract an entry calls and names its arguments.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
   offline rendering, and `--strict` still fails on a spec-named call.
-- CLI: a `--network` value that is neither `testnet` nor `public` and does not look like a passphrase
-  (it has no ` ; `), such as `tesnet`, `Testnet` or `mainnet`, now gets a note on stderr. It is still used
-  verbatim as before, so it labels no contract; the note says why the output then says a token is "not
-  identified on this network". Stdout and exit codes are unchanged.
-
-### Changed
-
-- CLI `--rpc` requires `https`. Plain `http` is accepted only to a loopback IP literal (`127.0.0.0/8` or
-  `[::1]`), and redirects are held to the same rule. Before, any `http://` URL was accepted, so anyone on
-  the path could supply the spec that names an entry's arguments. A command that passed a non-loopback
-  `http://` URL now exits 2.
-
-### Changed
-
-- CLI exit codes are one table: `soroauth-explain help` (and the usage text printed on a usage error) now
-  ends with the exit statuses, and the README lists them as a table. The codes themselves are unchanged
-  (0 success, 1 error, 2 usage, 3 `--strict` and not decoded); tests produce each one from a real command
-  line and check the README table against the code.
-
-### Changed
-
-- CLI `--rpc`: a contract whose wasm is fetched but carries no `contractspecv0` section is now reported on
-  stderr as "publishes no contract spec; its arguments stay unnamed", apart from a fetch that failed. The
-  library already returned `spec.ErrNoSpec` for it in `Fetch`'s errors; that is now tested. The rendering
-  does not change.
 
 ### Fixed
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments
   when called.
-- `Explain` panicked on an account address whose `AccountId` has a nil ed25519 key, in the credentials,
-  a delegate, a called contract or a deployer, and `spec.Contracts` (and so `spec.RPC.Fetch`) panicked on
-  one in the call tree. Each is now refused with `ErrEmptyArm`, or skipped by `spec.Contracts`; as an
-  argument value it renders `opaque`. Decoded XDR cannot produce such a value; an entry built in Go can.
-- A nil arm that `soroauth.Inspect` reads (a nil credentials arm, a nil root `ContractFn`, or a
-  credentials, delegate or root contract address with no payload) now matches `ErrEmptyArm`, as the same
-  arm in a sub-invocation already did. Delegates nested deeper than the depth limit are refused with
-  `ErrDepthLimit` before `Inspect` walks them.
-
-- `spec.RPC.Wasm` (and so `Spec`, `Fetch` and `--rpc`) accepted whatever entry the RPC returned for a
-  contract's instance key, so an RPC answering with another contract's instance yielded that contract's
-  spec: its code hashes to the wasm hash in the instance the same response supplied. The entry must now
-  carry the requested contract, key and durability, or the fetch fails with the new `spec.ErrWrongEntry`
-  and the call is explained as it would be without a spec.
 
 ## [0.1.0] - 2026-09-29
 

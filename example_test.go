@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	explain "github.com/soroauth/soroauth-explain"
+	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/network"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -82,4 +83,40 @@ func ExampleExplainEnvelope() {
 	// decoded
 	// InvokeHostFunction invokes: Transfer 4.2500000 USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN from GBPKKSAOZKE6JSUPWVLXOZ3QUAYQ5FIT3M475HXRRLYI3FG2AW5CHRCL to CD3EM4X6J4SWNAYYF7KDY3H35326DUGNBFTEGAGH2JLGGPKGYLKN22OZ
 	// 1 authorization entry
+}
+
+func ExampleExplainPreimage() {
+	var entry xdr.SorobanAuthorizationEntry
+	if err := xdr.SafeUnmarshalBase64WithOptions(entryXDR, &entry, xdr.DecodeOptions{MaxDepth: 64}); err != nil {
+		fmt.Println("decode:", err)
+		return
+	}
+
+	// soroauth-go builds the bytes a signer signs. These two values are
+	// exactly what its AuthorizeEntry hands a soroauth.Signer.
+	preimage, err := soroauth.Preimage(entry, 1000, network.TestNetworkPassphrase)
+	if err != nil {
+		fmt.Println("preimage:", err)
+		return
+	}
+	payload, err := soroauth.Payload(preimage)
+	if err != nil {
+		fmt.Println("payload:", err)
+		return
+	}
+
+	// soroauth-explain checks the payload against the preimage and says
+	// what signing it authorizes.
+	review, err := explain.ExplainPreimage(preimage, payload, explain.WithNetwork(network.TestNetworkPassphrase))
+	if err != nil {
+		fmt.Println("review:", err)
+		return
+	}
+	fmt.Println(review.Payload)
+	fmt.Println(review.Confidence)
+	fmt.Println(review.Actions[0].Summary)
+	// Output:
+	// 9b5e3efba77a0b16aa5f15dd25bdecc3014fb5d2c7cddbddf2fa5ab5e63250e6
+	// decoded
+	// Transfer 100.0000000 native from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6
 }
