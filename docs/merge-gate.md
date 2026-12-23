@@ -3,13 +3,13 @@
 Every pull request into `main`, from anyone, has to pass the same five
 required checks. A contributor's own extra checks are not part of this.
 
-| Check | Workflow | What it checks |
-|---|---|---|
-| `supply chain scan` | `ci.yml` | The malware scan: `scripts/supply-chain-scan.sh` reads the pull request's diff for obfuscation, credential harvesting, exfiltration channels, reverse shells, persistence, workflow attack patterns, new binaries, process spawning in library code and known campaign indicators. It reads the diff and runs none of it. |
-| `vet and test` | `ci.yml` | `gofmt`, `go vet` with and without the `live` tag, `go test ./...` with every completion shell required, and the merge gate's own tests (`scripts/merge_gate_test.py`). |
-| `snapshots are reproducible` | `ci.yml` | `go run ./cmd/gensnapshots` on a clean checkout changes no committed input or snapshot. |
-| `modules are tidy` | `ci.yml` | `go mod verify`, `go mod tidy -diff`, and no bubbletea, lipgloss or Vault client in the build graph (CLAUDE.md section 0). |
-| `auto-merge` | `merge-gate.yml` | A maintainer approved the pull request's latest commit, and the four checks above are green on it. |
+| Check                        | Workflow         | What it checks                                                                                                                                                                                                                                                                                                            |
+| ---------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `supply chain scan`          | `ci.yml`         | The malware scan: `scripts/supply-chain-scan.sh` reads the pull request's diff for obfuscation, credential harvesting, exfiltration channels, reverse shells, persistence, workflow attack patterns, new binaries, process spawning in library code and known campaign indicators. It reads the diff and runs none of it. |
+| `vet and test`               | `ci.yml`         | `gofmt`, `go vet` with and without the `live` tag, `go test ./...` with every completion shell required, and the merge gate's own tests (`scripts/merge_gate_test.py`).                                                                                                                                                   |
+| `snapshots are reproducible` | `ci.yml`         | `go run ./cmd/gensnapshots` on a clean checkout changes no committed input or snapshot.                                                                                                                                                                                                                                   |
+| `modules are tidy`           | `ci.yml`         | `go mod verify`, `go mod tidy -diff`, and no bubbletea, lipgloss or Vault client in the build graph (CLAUDE.md section 0).                                                                                                                                                                                                |
+| `auto-merge`                 | `merge-gate.yml` | A maintainer approved the pull request's latest commit, and the four checks above are green on it.                                                                                                                                                                                                                        |
 
 None of them runs on macOS. The ruleset on `main` is meant to require
 exactly these five, alongside its review rules.
@@ -39,14 +39,17 @@ for the gate with the `/approve` comment below.
 ## How a pull request gets merged
 
 1. The contributor opens the pull request. When `ci` finishes on it,
-   `auto-merge` shows as pending: "Waiting for @ciscokwiz to approve
-   <commit>".
-2. A maintainer approves **the latest commit**, in either of two ways:
+   `auto-merge` shows as pending: "Waiting for @ciscokwiz to comment
+   /approve on <commit>".
+2. A maintainer approves **the latest commit**, in any of these ways:
    - On the pull request, open **Files changed**, press **Review changes**,
      choose **Approve** and press **Submit review**.
-   - Or comment `/approve <first 7 characters of the latest commit>`, for
-     example `/approve 1a2b3c4`. This is the way to approve a pull request
-     opened from the maintainer's own account, or by a bot.
+   - Or comment `/approve` on its own line. It approves the commit that was
+     the latest one when you posted it, so it only counts if it was posted
+     after that commit was pushed. This works on any pull request, including
+     one opened from the maintainer's own account or by a bot.
+   - `/approve <first 7 characters of the latest commit>`, for example
+     `/approve 1a2b3c4`, still works too, if you want to name the commit.
 3. Once the other four checks are green on that commit, the gate sets
    `auto-merge` to green and merges the pull request with a merge commit,
    pinned to that commit. An approval by comment is picked up at once; an

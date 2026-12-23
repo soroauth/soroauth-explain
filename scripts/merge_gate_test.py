@@ -34,7 +34,8 @@ CONFIG = {
 
 class FakeGitHub:
     def __init__(self, reviews=(), comments=(), runs=None, files=("explain.go",),
-                 roles=None, merge_answer=(200, {"merged": True, "sha": "abcdef0123"})):
+                 roles=None, merge_answer=(200, {"merged": True, "sha": "abcdef0123"}),
+                 suites=("2026-12-23T12:00:00Z",), committed="2026-12-23T11:59:00Z"):
         self.reviews = list(reviews)
         self.comments = list(comments)
         self.runs = runs if runs is not None else [
@@ -44,6 +45,8 @@ class FakeGitHub:
         self.files = [{"filename": f} for f in files]
         self.roles = roles if roles is not None else {"ciscokwiz": "admin"}
         self.merge_answer = merge_answer
+        self.suites = [{"created_at": t} for t in suites]
+        self.committed = committed
         self.writes: list[tuple[str, str, dict | None]] = []
 
     def __call__(self, method, path, body=None):
@@ -55,7 +58,7 @@ class FakeGitHub:
                 return 201, {}
             return 204, None
         base = path.split("?")[0]
-        page = int(path.rsplit("page=", 1)[1]) if "page=" in path else 1
+        page = int(path.rsplit("&page=", 1)[1]) if "&page=" in path else 1
         if page > 1:
             return 200, []
         if base.endswith("/reviews"):
@@ -64,6 +67,10 @@ class FakeGitHub:
             return 200, self.comments
         if base.endswith("/files"):
             return 200, self.files
+        if base.endswith("/check-suites"):
+            return 200, {"check_suites": self.suites}
+        if base == f"/commits/{HEAD}":
+            return 200, {"commit": {"committer": {"date": self.committed}}}
         if base.endswith("/check-runs"):
             return 200, {"check_runs": self.runs}
         if base.endswith("/statuses"):
@@ -93,8 +100,8 @@ def review(user, state, commit=HEAD):
     return {"user": {"login": user}, "state": state, "commit_id": commit}
 
 
-def comment(user, body):
-    return {"user": {"login": user}, "body": body}
+def comment(user, body, at="2026-12-23T12:30:00Z"):
+    return {"user": {"login": user}, "body": body, "created_at": at}
 
 
 class GateTest(unittest.TestCase):
@@ -110,7 +117,7 @@ class GateTest(unittest.TestCase):
         gh = FakeGitHub()
         self.assertFalse(self.run_gate(gh))
         self.assertEqual(gh.statuses()[-1][0], "pending")
-        self.assertIn("Waiting for @ciscokwiz to approve 1a2b3c4", gh.statuses()[-1][1])
+        self.assertIn("Waiting for @ciscokwiz to comment /approve on 1a2b3c4", gh.statuses()[-1][1])
         self.assertFalse(gh.merged())
 
     def test_review_on_latest_commit_merges_with_merge_commit_pinned_to_head(self):
@@ -130,6 +137,34 @@ class GateTest(unittest.TestCase):
     def test_approve_comment_with_head_prefix_counts(self):
         gh = FakeGitHub(comments=[comment("ciscokwiz", "looks good\n/approve 1A2B3C4")])
         self.assertTrue(self.run_gate(gh))
+
+    def test_bare_approve_after_the_push_counts(self):
+        gh = FakeGitHub(comments=[comment("ciscokwiz", "/approve")])
+        self.assertTrue(self.run_gate(gh))
+        self.assertTrue(gh.merged())
+
+    def test_bare_approve_before_the_push_does_not_count(self):
+        gh = FakeGitHub(comments=[comment("ciscokwiz", "/approve", at="2026-12-23T11:00:00Z")])
+        self.assertFalse(self.run_gate(gh))
+        self.assertFalse(gh.merged())
+
+    def test_bare_approve_ignores_a_backdated_commit(self):
+        # The commit claims an old date, but GitHub saw it pushed at 12:00.
+        gh = FakeGitHub(comments=[comment("ciscokwiz", "/approve", at="2026-12-23T11:30:00Z")],
+                        committed="2020-01-01T00:00:00Z")
+        self.assertFalse(self.run_gate(gh))
+
+    def test_bare_approve_with_no_check_suite_yet_does_not_count(self):
+        gh = FakeGitHub(comments=[comment("ciscokwiz", "/approve")], suites=())
+        self.assertFalse(self.run_gate(gh))
+
+    def test_bare_approve_from_someone_not_listed_does_not_count(self):
+        gh = FakeGitHub(comments=[comment("intruder", "/approve")], roles={"intruder": "admin"})
+        self.assertFalse(self.run_gate(gh))
+
+    def test_approve_inside_a_sentence_is_not_an_approval(self):
+        gh = FakeGitHub(comments=[comment("ciscokwiz", "I will /approve this later")])
+        self.assertFalse(self.run_gate(gh))
 
     def test_approve_prefix_shorter_than_seven_is_ignored(self):
         gh = FakeGitHub(comments=[comment("ciscokwiz", "/approve 1a2b3c")])

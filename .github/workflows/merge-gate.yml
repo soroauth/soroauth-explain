@@ -13,7 +13,7 @@ name: merge-gate
 # blocks, and none is needed. ci runs on every pull request, and its
 # completion (workflow_run) is what sets `auto-merge` on each new commit.
 on:
-  # A maintainer's "/approve <commit>" comment.
+  # A maintainer's "/approve" comment.
   issue_comment:
     types: [created]
   # The other required checks finishing (all four are jobs in ci.yml).

@@ -6,8 +6,9 @@ runs from the default branch (never from pull-request code) and, for each
 open pull request it is asked about, it:
 
 1. looks for an approval from a maintainer named in .github/merge-gate.json,
-   given on the pull request's latest commit, either as an Approve review or
-   as a comment of the form `/approve <first 7+ characters of the commit>`.
+   given on the pull request's latest commit: an Approve review on that
+   commit, a comment that is just `/approve` posted after that commit was
+   pushed, or a comment `/approve <first 7+ characters of the commit>`.
    A new push therefore always needs a new approval;
 2. reads the other required checks on that commit;
 3. sets the `auto-merge` commit status: pending while it waits for the
@@ -44,6 +45,9 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "")
 TOKEN = os.environ.get("GH_TOKEN", "")
 CONFIG_PATH = os.environ.get("MERGE_GATE_CONFIG", ".github/merge-gate.json")
 APPROVE_RE = re.compile(r"^\s*/approve\s+([0-9a-f]{7,40})\b", re.IGNORECASE | re.MULTILINE)
+# A line that is only `/approve`: it approves whatever commit was the head
+# when the comment was posted, so it only counts if posted after that push.
+BARE_APPROVE_RE = re.compile(r"^\s*/approve\s*$", re.IGNORECASE | re.MULTILINE)
 # Changes here alter how pull requests are checked, so the status says so.
 SENSITIVE_PREFIXES = (".github/", "scripts/")
 
@@ -115,12 +119,41 @@ def find_approval(pr: dict, head: str, config: dict, cache: dict) -> str | None:
             and is_maintainer(login, config, cache)
         ):
             return login
+    pushed_at = None
     for comment in get_all(f"/issues/{number}/comments"):
         login = (comment.get("user") or {}).get("login", "")
-        for prefix in APPROVE_RE.findall(comment.get("body") or ""):
+        body = comment.get("body") or ""
+        for prefix in APPROVE_RE.findall(body):
             if head.lower().startswith(prefix.lower()) and is_maintainer(login, config, cache):
                 return login
+        if BARE_APPROVE_RE.search(body) and is_maintainer(login, config, cache):
+            if pushed_at is None:
+                pushed_at = head_pushed_at(head)
+            posted = comment.get("created_at") or ""
+            if pushed_at and posted > pushed_at:
+                return login
     return None
+
+
+def head_pushed_at(head: str) -> str:
+    """When `head` reached GitHub, as an ISO 8601 UTC string, or "".
+
+    A commit's own dates are written by whoever made it and can be set to
+    anything, so a bare `/approve` is measured against the later of the
+    committer date and the time GitHub created the commit's first check
+    suite, which GitHub stamps itself when the commit is pushed. With no
+    check suite yet the answer is "", and a bare `/approve` does not count.
+    """
+    status, data = api("GET", f"/commits/{head}/check-suites?per_page=100")
+    suites = (data or {}).get("check_suites", []) if status == 200 else []
+    created = sorted(s.get("created_at") or "" for s in suites if s.get("created_at"))
+    if not created:
+        return ""
+    status, data = api("GET", f"/commits/{head}")
+    committed = ""
+    if status == 200:
+        committed = (((data or {}).get("commit") or {}).get("committer") or {}).get("date") or ""
+    return max(created[0], committed)
 
 
 def check_states(head: str, required: list[str]) -> dict[str, str]:
@@ -192,7 +225,7 @@ def evaluate(pr: dict, config: dict, cache: dict) -> bool:
     owners = " or ".join("@" + m for m in config["maintainers"])
     approver = find_approval(pr, head, config, cache)
     if not approver:
-        set_status(head, context, "pending", f"Waiting for {owners} to approve {short}.{note}")
+        set_status(head, context, "pending", f"Waiting for {owners} to comment /approve on {short}.{note}")
         print("  no maintainer approval on this commit yet")
         return False
 
