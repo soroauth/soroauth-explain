@@ -44,6 +44,7 @@ var generatorInputs = []string{
 	"go.mod",
 	"go.sum",
 	"spec/testdata/oracle_testnet.wasm",
+	"testdata/live/envelopes.json",
 	"testdata/live/testnet.json",
 }
 
