@@ -18,6 +18,12 @@ import (
 // Asset Contract, and so has no spec to read.
 var ErrNotWasm = errors.New("contract does not run wasm")
 
+// ErrWrongEntry is returned when an RPC answers a getLedgerEntries request
+// with an entry for a different ledger key from the one requested, such as
+// another contract's instance. An honest RPC never does this, so the response
+// is refused rather than read as the requested contract's spec.
+var ErrWrongEntry = errors.New("rpc returned an entry for a different key")
+
 // maxResponseBytes bounds one RPC response. The largest is a ContractCode
 // entry: MaxWasmBytes of code, base64-encoded (4/3), inside a small JSON
 // envelope.
@@ -54,17 +60,25 @@ func (r RPC) Wasm(ctx context.Context, contract string) ([]byte, error) {
 	if addr.Type != xdr.ScAddressTypeScAddressTypeContract {
 		return nil, fmt.Errorf("spec: fetch %s: not a contract address", contract)
 	}
-	inst, err := r.entry(ctx, xdr.LedgerKey{Type: xdr.LedgerEntryTypeContractData, ContractData: &xdr.LedgerKeyContractData{
+	instKey := xdr.LedgerKeyContractData{
 		Contract:   addr,
 		Key:        xdr.ScVal{Type: xdr.ScValTypeScvLedgerKeyContractInstance},
 		Durability: xdr.ContractDataDurabilityPersistent,
-	}})
+	}
+	inst, err := r.entry(ctx, xdr.LedgerKey{Type: xdr.LedgerEntryTypeContractData, ContractData: &instKey})
 	if err != nil {
 		return nil, fmt.Errorf("spec: fetch %s instance: %w", contract, err)
 	}
 	cd, ok := inst.GetContractData()
 	if !ok {
 		return nil, fmt.Errorf("spec: fetch %s: instance entry is not contract data", contract)
+	}
+	// An entry for some other contract, or some other key of this one, would
+	// pass every check below: the code-hash check only ties the code to the
+	// instance the same response supplied. So the entry must answer the key
+	// that was asked for.
+	if !sameContractDataKey(cd, instKey) {
+		return nil, fmt.Errorf("spec: fetch %s: %w", contract, ErrWrongEntry)
 	}
 	instance, ok := cd.Val.GetInstance()
 	if !ok {
@@ -146,6 +160,20 @@ func Contracts(entry xdr.SorobanAuthorizationEntry) []string {
 	}
 	walk(entry.RootInvocation)
 	return out
+}
+
+// sameContractDataKey reports whether a contract data entry is the one a
+// ledger key names: same contract, same key and same durability. It compares
+// XDR encodings rather than calling ScAddress.Equals, which panics on a
+// malformed address (go-stellar-sdk v0.7.3 xdr/scval.go:148 calls
+// MustContractId and friends), because the entry came from the network.
+func sameContractDataKey(cd xdr.ContractDataEntry, key xdr.LedgerKeyContractData) bool {
+	got, err := xdr.MarshalBase64(xdr.LedgerKeyContractData{Contract: cd.Contract, Key: cd.Key, Durability: cd.Durability})
+	if err != nil {
+		return false
+	}
+	want, err := xdr.MarshalBase64(key)
+	return err == nil && got == want
 }
 
 // entry reads one ledger entry with getLedgerEntries.
