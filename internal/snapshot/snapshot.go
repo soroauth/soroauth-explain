@@ -19,12 +19,27 @@ import (
 	explain "github.com/soroauth/soroauth-explain"
 	"github.com/soroauth/soroauth-explain/render"
 	"github.com/soroauth/soroauth-explain/spec"
+	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
 // Formats are the rendering formats every case has a snapshot for, as file
 // extensions.
 var Formats = []string{"txt", "json"}
+
+// ReviewFormats are the extra formats an authorization-entry case has: its
+// signing preimage, as soroauth-go builds it, rendered by render.ReviewText
+// and render.ReviewJSON. An envelope case has none; it is not one entry with
+// one payload.
+var ReviewFormats = []string{"review.txt", "review.json"}
+
+// FormatsFor returns every format the case e has a snapshot for.
+func FormatsFor(e Entry) []string {
+	if e.EntryXDR == "" {
+		return Formats
+	}
+	return append(append([]string{}, Formats...), ReviewFormats...)
+}
 
 // Entry is one input case in testdata/entries. A case is either one
 // authorization entry (EntryXDR) or one transaction envelope (EnvelopeXDR),
@@ -151,17 +166,60 @@ func Render(e Entry) (map[string][]byte, error) {
 			}
 		}
 	}
+	out := map[string][]byte{"txt": []byte(text), "json": js}
 	if expErr != nil {
-		refusal, jerr := json.MarshalIndent(map[string]string{"error": expErr.Error()}, "", "  ")
-		if jerr != nil {
-			return nil, jerr
-		}
-		return map[string][]byte{
-			"txt":  []byte("error: " + expErr.Error() + "\n"),
-			"json": append(refusal, '\n'),
-		}, nil
+		refuse(out, "txt", "json", expErr)
 	}
-	return map[string][]byte{"txt": []byte(text), "json": js}, nil
+	if e.EntryXDR == "" {
+		return out, nil
+	}
+
+	var entry xdr.SorobanAuthorizationEntry
+	if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
+		return nil, fmt.Errorf("%s: decode entry: %w", e.Name, err)
+	}
+	rev, err := review(entry, e.NetworkPassphrase, opts)
+	if err != nil {
+		refuse(out, "review.txt", "review.json", err)
+		return out, nil
+	}
+	rjs, err := render.ReviewJSON(rev)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", e.Name, err)
+	}
+	out["review.txt"], out["review.json"] = []byte(render.ReviewText(rev)), rjs
+	return out, nil
+}
+
+// ReviewLedger is the expiration a case's preimage is built with when the
+// entry carries none of its own, as an unsigned entry may.
+const ReviewLedger = 4242
+
+// review builds the preimage soroauth-go would hand a Signer for entry and
+// reviews it. The entry's own expiration is used where it has one, so the
+// review reads the same ledger the entry's rendering shows.
+func review(entry xdr.SorobanAuthorizationEntry, passphrase string, opts []explain.Option) (explain.Review, error) {
+	valid := uint32(ReviewLedger)
+	if info, err := soroauth.Inspect(entry); err == nil && info.ValidUntilLedger != 0 {
+		valid = info.ValidUntilLedger
+	}
+	pre, err := soroauth.Preimage(entry, valid, passphrase)
+	if err != nil {
+		return explain.Review{}, err
+	}
+	payload, err := soroauth.Payload(pre)
+	if err != nil {
+		return explain.Review{}, err
+	}
+	return explain.ExplainPreimage(pre, payload, opts...)
+}
+
+// refuse records a refusal as a case's rendering in a text and a JSON format.
+// A map of one string always marshals, so the JSON error is not checked.
+func refuse(out map[string][]byte, txt, js string, err error) {
+	refusal, _ := json.MarshalIndent(map[string]string{"error": err.Error()}, "", "  ")
+	out[txt] = []byte("error: " + err.Error() + "\n")
+	out[js] = append(refusal, '\n')
 }
 
 // Path is where a case's snapshot for a format lives.

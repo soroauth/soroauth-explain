@@ -85,6 +85,7 @@ func run() error {
 			return err
 		}
 	}
+	written := 0
 	for _, e := range entries {
 		raw, err := json.MarshalIndent(e, "", "  ")
 		if err != nil {
@@ -97,7 +98,8 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		for _, format := range snapshot.Formats {
+		for _, format := range snapshot.FormatsFor(e) {
+			written++
 			if err := os.WriteFile(snapshot.Path(snapshotsDir, e.Name, format), out[format], 0o644); err != nil {
 				return err
 			}
@@ -110,7 +112,7 @@ func run() error {
 	if err := os.WriteFile(snapshot.IndexPath, index, 0o644); err != nil {
 		return err
 	}
-	fmt.Printf("gensnapshots: wrote %d entries, %d snapshots and %s\n", len(entries), len(entries)*len(snapshot.Formats), snapshot.IndexPath)
+	fmt.Printf("gensnapshots: wrote %d entries, %d snapshots and %s\n", len(entries), written, snapshot.IndexPath)
 	return nil
 }
 

@@ -26,6 +26,14 @@ func EnvelopeJSON(env explain.EnvelopeExplanation) ([]byte, error) {
 	return sortedJSON(env)
 }
 
+// ReviewJSON renders an explain.Review in the same stable shape as JSON:
+// field names are the json tags on explain.Review, keys are sorted, output is
+// indented two spaces and ends in a newline. It is a wire format with the same
+// rules as JSON's.
+func ReviewJSON(r explain.Review) ([]byte, error) {
+	return sortedJSON(r)
+}
+
 func sortedJSON(v any) ([]byte, error) {
 	raw, err := json.Marshal(v)
 	if err != nil {

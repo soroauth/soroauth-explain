@@ -41,7 +41,7 @@ func TestSnapshots(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, format := range snapshot.Formats {
+			for _, format := range snapshot.FormatsFor(e) {
 				want, err := snapshot.Read(snapshotsDir, e.Name, format)
 				if err != nil {
 					t.Fatalf("%v (regenerate with `go run ./cmd/gensnapshots`)", err)
@@ -83,7 +83,7 @@ func TestSnapshotsHaveInputs(t *testing.T) {
 	}
 	want := map[string]bool{}
 	for _, e := range entries {
-		for _, f := range snapshot.Formats {
+		for _, f := range snapshot.FormatsFor(e) {
 			want[e.Name+"."+f] = true
 		}
 	}
@@ -225,8 +225,9 @@ func TestImpostorNeverLabelled(t *testing.T) {
 		})
 	}
 
-	// The committed impostor snapshot must hold the same line.
-	for _, format := range snapshot.Formats {
+	// The committed impostor snapshots, its review included, must hold the
+	// same line.
+	for _, format := range append(append([]string{}, snapshot.Formats...), snapshot.ReviewFormats...) {
 		b, err := snapshot.Read(snapshotsDir, "built_impostor_transfer", format)
 		if err != nil {
 			t.Fatal(err)
