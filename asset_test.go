@@ -229,3 +229,68 @@ func TestAssetLabelImpostor(t *testing.T) {
 		t.Fatalf("issued XLM labelled (%q, %v), want XLM:%s", label, ok, usdcIssuerGAHK)
 	}
 }
+
+// TestAssetLabelRefusesUnplainCodes: an asset code is raw bytes in XDR
+// (AssetCode4 and AssetCode12 are fixed opaque arrays), so a caller-supplied
+// candidate can carry a control byte, a non-ASCII byte or a space and still
+// derive to a real contract ID. Such a candidate must never become a label:
+// a label is printed into every rendering, and a control byte or look-alike
+// text there would let the label say something other than what it is. Each
+// case below derives to the contract under test, so only the code check
+// stands between it and a label.
+func TestAssetLabelRefusesUnplainCodes(t *testing.T) {
+	credit4 := func(code [4]byte) xdr.Asset {
+		return xdr.Asset{Type: xdr.AssetTypeAssetTypeCreditAlphanum4, AlphaNum4: &xdr.AlphaNum4{
+			AssetCode: xdr.AssetCode4(code), Issuer: xdr.MustAddress(usdcIssuerGA5Z)}}
+	}
+	credit12 := func(code string) xdr.Asset {
+		var c xdr.AssetCode12
+		copy(c[:], code)
+		return xdr.Asset{Type: xdr.AssetTypeAssetTypeCreditAlphanum12, AlphaNum12: &xdr.AlphaNum12{
+			AssetCode: c, Issuer: xdr.MustAddress(usdcIssuerGA5Z)}}
+	}
+
+	tests := []struct {
+		name   string
+		asset  xdr.Asset
+		want   string
+		wantOK bool
+	}{
+		{"alphanum12_plain", credit12("LONGCODE1234"), "LONGCODE1234:" + usdcIssuerGA5Z, true},
+		{"alphanum4_plain", credit4([4]byte{'U', 'S', 'D', 0}), "USD:" + usdcIssuerGA5Z, true},
+		{"escape_byte", credit4([4]byte{'U', 0x1b, 'D', 'C'}), "", false},
+		{"newline", credit12("USDC\nnative"), "", false},
+		{"space", credit4([4]byte{'U', 'S', ' ', 'C'}), "", false},
+		{"non_ascii", credit4([4]byte{'U', 0xc3, 0xa9, 'C'}), "", false},
+		{"interior_zero", credit4([4]byte{'U', 0, 'D', 'C'}), "", false},
+		{"all_zero_code", credit4([4]byte{}), "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			contract := mustSAC(t, tt.asset, publicPassphrase)
+			got, ok := AssetLabel(contract, publicPassphrase, []xdr.Asset{tt.asset})
+			if got != tt.want || ok != tt.wantOK {
+				t.Fatalf("AssetLabel = (%q, %v), want (%q, %v)", got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+// TestCanonicalAssetLabelMalformed: the label helper is also reached from a
+// contract-creation preimage, where the asset comes straight from the entry
+// and has not been through SACContractID. A nil arm or an unknown type must
+// be refused, not dereferenced.
+func TestCanonicalAssetLabelMalformed(t *testing.T) {
+	tests := map[string]xdr.Asset{
+		"nil_alphanum4":  {Type: xdr.AssetTypeAssetTypeCreditAlphanum4},
+		"nil_alphanum12": {Type: xdr.AssetTypeAssetTypeCreditAlphanum12},
+		"unknown_type":   {Type: xdr.AssetType(99)},
+	}
+	for _, name := range []string{"nil_alphanum4", "nil_alphanum12", "unknown_type"} {
+		t.Run(name, func(t *testing.T) {
+			if got, ok := canonicalAssetLabel(tests[name]); ok || got != "" {
+				t.Fatalf("canonicalAssetLabel = (%q, %v), want refusal", got, ok)
+			}
+		})
+	}
+}

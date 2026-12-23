@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/soroauth/soroauth-explain/interfaces"
+	"github.com/soroauth/soroauth-explain/spec"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
@@ -556,6 +558,12 @@ func TestScaleDecimal(t *testing.T) {
 		"-123456789": "-12.3456789",
 		"170141183460469231731687303715884105727":  "17014118346046923173168730371588.4105727",
 		"-170141183460469231731687303715884105728": "-17014118346046923173168730371588.4105728",
+		// Not an integer: returned unchanged rather than scaled or guessed.
+		"":     "",
+		"12.5": "12.5",
+		"0x10": "0x10",
+		"1e9":  "1e9",
+		"--1":  "--1",
 	} {
 		if got := scaleDecimal(in, 7); got != want {
 			t.Errorf("scaleDecimal(%s) = %s, want %s", in, got, want)
@@ -670,5 +678,389 @@ func TestWithAssetsCopiesInput(t *testing.T) {
 	exp := explainChecked(t, entry, WithNetwork(publicPassphrase), opt)
 	if exp.Confidence != ConfidenceDecoded {
 		t.Fatalf("confidence %s: WithAssets kept a reference to the caller's slice", exp.Confidence)
+	}
+}
+
+// TestExplainCreateContractRefusals covers the contract-creation paths that
+// refuse rather than render: a nil union arm anywhere in the host function,
+// its preimage, its executable or its deployer address, an unknown preimage
+// type, and a constructor argument that cannot be read. Each must come back
+// as an error, never as a creation action with a field quietly missing.
+func TestExplainCreateContractRefusals(t *testing.T) {
+	deployer := accountAddress(testAccountKey)
+	wasm := xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &xdr.Hash{0x77}}
+	fromAddress := xdr.ContractIdPreimage{
+		Type:        xdr.ContractIdPreimageTypeContractIdPreimageFromAddress,
+		FromAddress: &xdr.ContractIdPreimageFromAddress{Address: deployer, Salt: xdr.Uint256{0x5a}},
+	}
+	v1 := func(pre xdr.ContractIdPreimage, exe xdr.ContractExecutable) xdr.SorobanAuthorizedInvocation {
+		return xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type:                 xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractHostFn,
+			CreateContractHostFn: &xdr.CreateContractArgs{ContractIdPreimage: pre, Executable: exe},
+		}}
+	}
+
+	tests := []struct {
+		name string
+		root xdr.SorobanAuthorizedInvocation
+		want error // nil means any error, checked for the package prefix
+	}{
+		{"nil_create_contract_host_fn", xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractHostFn}}, ErrEmptyArm},
+		{"nil_create_contract_v2_host_fn", xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractV2HostFn}}, ErrEmptyArm},
+		{"nil_from_address", v1(xdr.ContractIdPreimage{Type: xdr.ContractIdPreimageTypeContractIdPreimageFromAddress}, wasm), ErrEmptyArm},
+		{"nil_from_asset", v1(xdr.ContractIdPreimage{Type: xdr.ContractIdPreimageTypeContractIdPreimageFromAsset}, wasm), ErrEmptyArm},
+		{"nil_wasm_hash_from_address", v1(fromAddress, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm}), ErrEmptyArm},
+		{"nil_wasm_hash_from_asset", v1(xdr.ContractIdPreimage{
+			Type:      xdr.ContractIdPreimageTypeContractIdPreimageFromAsset,
+			FromAsset: func() *xdr.Asset { a := xdr.MustNewNativeAsset(); return &a }(),
+		}, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm}), ErrEmptyArm},
+		{"deployer_address_nil_arm", v1(xdr.ContractIdPreimage{
+			Type: xdr.ContractIdPreimageTypeContractIdPreimageFromAddress,
+			FromAddress: &xdr.ContractIdPreimageFromAddress{
+				Address: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount}},
+		}, wasm), nil},
+		{"unknown_function_type", xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionType(99)}}, nil},
+		{"unknown_preimage_type", v1(xdr.ContractIdPreimage{Type: xdr.ContractIdPreimageType(99)}, wasm), nil},
+		{"unreadable_constructor_arg", createInvocation(deployer, []xdr.ScVal{{Type: xdr.ScValTypeScvU64}}), ErrEmptyArm},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp, err := Explain(addressEntry(tt.root))
+			if err == nil {
+				t.Fatalf("Explain succeeded with %+v; want an error", exp)
+			}
+			if tt.want != nil && !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if !strings.HasPrefix(err.Error(), "explain: ") {
+				t.Fatalf("error %q is not wrapped with the package prefix", err)
+			}
+		})
+	}
+}
+
+// TestExplainDeployFromAsset covers the asset-preimage creation forms beyond
+// the plain native SAC deployment: only the stellar_asset executable is
+// described as deploying the asset's own contract, and an asset code that
+// cannot be printed safely is shown as unrenderable and opaque, never echoed.
+func TestExplainDeployFromAsset(t *testing.T) {
+	escaped := xdr.Asset{Type: xdr.AssetTypeAssetTypeCreditAlphanum4, AlphaNum4: &xdr.AlphaNum4{
+		AssetCode: xdr.AssetCode4{'U', 0x1b, 'D', 'C'}, Issuer: xdr.MustAddress(usdcIssuerGA5Z)}}
+	usdc := xdr.MustNewCreditAsset("USDC", usdcIssuerGA5Z)
+	wasm := xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &xdr.Hash{0x77}}
+	withExecutable := func(a xdr.Asset, exe xdr.ContractExecutable) xdr.SorobanAuthorizedInvocation {
+		inv := deploySACInvocation(a)
+		inv.Function.CreateContractHostFn.Executable = exe
+		return inv
+	}
+
+	tests := []struct {
+		name        string
+		root        xdr.SorobanAuthorizedInvocation
+		want        Confidence
+		wantSummary string
+	}{
+		{"issued_sac", deploySACInvocation(usdc), ConfidenceDecoded,
+			"Deploy the Stellar Asset Contract for USDC:" + usdcIssuerGA5Z + " (stellar_asset)"},
+		{"asset_preimage_with_wasm", withExecutable(usdc, wasm), ConfidenceDecoded,
+			"Create a contract from asset USDC:" + usdcIssuerGA5Z + ", running wasm 77" + strings.Repeat("00", 31)},
+		{"asset_preimage_with_external_ref", withExecutable(usdc,
+			xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableExternalRef,
+				ExternalRef: &xdr.ContractExecutableExternalRef{ExecutableOwner: accountAddress(otherKey), Tag: "t"}}), ConfidenceOpaque,
+			"Create a contract from asset USDC:" + usdcIssuerGA5Z + ", running external_ref"},
+		{"unrenderable_asset_code", deploySACInvocation(escaped), ConfidenceOpaque,
+			"Deploy the Stellar Asset Contract for unrenderable asset (stellar_asset)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp := explainChecked(t, addressEntry(tt.root))
+			a := exp.Actions[0]
+			if exp.Confidence != tt.want || a.Kind != ActionCreateContract {
+				t.Fatalf("got %s %s, want %s create_contract; %+v", exp.Confidence, a.Kind, tt.want, exp)
+			}
+			if a.Summary != tt.wantSummary {
+				t.Fatalf("summary = %q\nwant      %q", a.Summary, tt.wantSummary)
+			}
+			if strings.ContainsRune(a.Summary, 0x1b) {
+				t.Fatalf("summary carries a control byte: %q", a.Summary)
+			}
+		})
+	}
+}
+
+// TestExplainEmptyArmMatchesSentinel: ErrEmptyArm is documented for a nil
+// arm such as a contract call with a nil ContractFn. soroauth.Inspect refuses
+// the arms it reads with errors that match no sentinel, so before this test
+// a nil root ContractFn failed errors.Is(err, ErrEmptyArm) while the same nil
+// arm in a sub-invocation passed it, and an account address with a nil key
+// panicked inside Inspect. Every case must now return ErrEmptyArm, naming the
+// arm, without panicking.
+func TestExplainEmptyArmMatchesSentinel(t *testing.T) {
+	contract := contractAddress(testContractKey)
+	call := callInvocation(contract, "f", nil)
+	noContractID := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract}
+	noAccountID := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount}
+	noKey := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &xdr.AccountId{Type: xdr.PublicKeyTypePublicKeyTypeEd25519}}
+	nilRoot := xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+		Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn}}
+
+	withCredsAddress := func(a xdr.ScAddress) xdr.SorobanAuthorizationEntry {
+		e := addressEntry(call)
+		e.Credentials.Address.Address = a
+		return e
+	}
+	withDelegate := func(a xdr.ScAddress, nestedDepth int) xdr.SorobanAuthorizationEntry {
+		e := delegatesEntry(call)
+		d := &e.Credentials.AddressWithDelegates.Delegates[0]
+		for range nestedDepth {
+			d = &d.NestedDelegates[0]
+		}
+		d.Address = a
+		return e
+	}
+	deployFrom := func(a xdr.ScAddress) xdr.SorobanAuthorizedInvocation {
+		inv := createInvocation(contract, nil)
+		inv.Function.CreateContractHostFn.ContractIdPreimage.FromAddress.Address = a
+		return inv
+	}
+
+	tests := []struct {
+		name  string
+		entry xdr.SorobanAuthorizationEntry
+		arm   string
+	}{
+		{"nil_root_contract_fn", addressEntry(nilRoot), "contract_fn"},
+		{"nil_root_contract_fn_source_account", sourceAccountEntry(nilRoot), "contract_fn"},
+		{"nil_address_credentials", xdr.SorobanAuthorizationEntry{Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddress}, RootInvocation: call}, "address credentials"},
+		{"nil_address_v2_credentials", xdr.SorobanAuthorizationEntry{Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressV2}, RootInvocation: call}, "address_v2 credentials"},
+		{"nil_address_with_delegates_credentials", xdr.SorobanAuthorizationEntry{Credentials: xdr.SorobanCredentials{
+			Type: xdr.SorobanCredentialsTypeSorobanCredentialsAddressWithDelegates}, RootInvocation: call}, "address_with_delegates credentials"},
+		{"credentials_contract_no_id", withCredsAddress(noContractID), "credentials address contract"},
+		{"credentials_account_no_id", withCredsAddress(noAccountID), "credentials address account"},
+		{"credentials_account_no_key", withCredsAddress(noKey), "credentials address account ed25519"},
+		{"delegate_no_id", withDelegate(noContractID, 0), "delegate address contract"},
+		{"nested_delegate_no_key", withDelegate(noKey, 1), "delegate address account ed25519"},
+		{"root_contract_no_id", addressEntry(callInvocation(noContractID, "f", nil)), "contract address contract"},
+		{"root_contract_account_no_key", addressEntry(callInvocation(noKey, "f", nil)), "contract address account ed25519"},
+		{"sub_contract_no_id", addressEntry(callInvocation(contract, "f", nil, callInvocation(noContractID, "g", nil))), "contract address contract"},
+		{"sub_contract_account_no_key", addressEntry(callInvocation(contract, "f", nil, callInvocation(noKey, "g", nil))), "contract address account ed25519"},
+		{"deployer_no_key", addressEntry(deployFrom(noKey)), "deployer address account ed25519"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// These entries cannot be marshalled (the SDK's encoder
+			// dereferences the missing arm), which is why decoded XDR never
+			// produces them, so there are no bytes to compare for mutation.
+			_, err := Explain(tt.entry)
+			if !errors.Is(err, ErrEmptyArm) {
+				t.Fatalf("err = %v, want ErrEmptyArm", err)
+			}
+			if msg := err.Error(); !strings.HasPrefix(msg, "explain: ") || !strings.HasSuffix(msg, "union arm is empty: "+tt.arm) {
+				t.Fatalf("error %q does not name arm %q", msg, tt.arm)
+			}
+		})
+	}
+}
+
+// TestExplainEmptyAddressArgumentIsOpaque: an argument address with its
+// payload missing renders opaque, like other unrendered addresses, rather
+// than panicking inside FormatAddress.
+func TestExplainEmptyAddressArgumentIsOpaque(t *testing.T) {
+	noKey := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &xdr.AccountId{Type: xdr.PublicKeyTypePublicKeyTypeEd25519}}
+	exp, err := Explain(addressEntry(callInvocation(contractAddress(testContractKey), "f", []xdr.ScVal{addrVal(noKey)})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkInvariants(t, exp)
+	if exp.Confidence != ConfidenceOpaque {
+		t.Fatalf("confidence %s, want opaque", exp.Confidence)
+	}
+	for _, f := range exp.Actions[0].Fields {
+		if f.Value == "address(account)" && f.Confidence == ConfidenceOpaque {
+			return
+		}
+	}
+	t.Fatalf("no opaque address(account) field in %+v", exp.Actions[0].Fields)
+}
+
+// TestExplainDelegateDepthRefusedBeforeInspect: Inspect walks delegates
+// without a depth bound, so Explain refuses delegates nested past its depth
+// limit before calling it, with the same error explainDelegates gives.
+func TestExplainDelegateDepthRefusedBeforeInspect(t *testing.T) {
+	entry := delegatesEntry(callInvocation(contractAddress(testContractKey), "f", nil))
+	// delegatesEntry nests to depth 2.
+	if _, err := Explain(entry, WithMaxDepth(1)); !errors.Is(err, ErrDepthLimit) {
+		t.Fatalf("depth 2 under limit 1: err = %v, want ErrDepthLimit", err)
+	}
+	if _, err := Explain(entry, WithMaxDepth(2)); err != nil {
+		t.Fatalf("depth 2 under limit 2: %v", err)
+	}
+}
+
+// TestExplainNonEmptyRefusalNotEmptyArm: the arm check must not claim
+// ErrEmptyArm for a refusal that has nothing to do with an empty arm, such
+// as an address kind FormatAddress does not support.
+func TestExplainNonEmptyRefusalNotEmptyArm(t *testing.T) {
+	pool := xdr.PoolId{0x01}
+	lp := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeLiquidityPool, LiquidityPoolId: &pool}
+	tests := map[string]xdr.SorobanAuthorizationEntry{
+		"root_contract_is_pool": addressEntry(callInvocation(lp, "f", nil)),
+		"sub_contract_is_pool":  addressEntry(callInvocation(contractAddress(testContractKey), "f", nil, callInvocation(lp, "g", nil))),
+		"unknown_root_function": addressEntry(xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{Type: 77}}),
+	}
+	for name, entry := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := Explain(entry)
+			if err == nil {
+				t.Fatal("explained an entry Inspect or the walk should refuse")
+			}
+			if errors.Is(err, ErrEmptyArm) {
+				t.Fatalf("err = %v matches ErrEmptyArm, but no arm is empty", err)
+			}
+		})
+	}
+}
+
+// TestExplainKnownAndNamedLimits: a call the registry recognises, or one
+// a spec names, is still bounded by the depth and node limits. Hitting a
+// limit part-way through its arguments is an error, never a half-rendered
+// action. Each case stops at a different argument, so each covers a
+// different refusal in explainKnown or explainNamed.
+func TestExplainKnownAndNamedLimits(t *testing.T) {
+	nativeSAC := sacAddress(t, xdr.MustNewNativeAsset(), testnetPassphrase)
+	transfer := addressEntry(callInvocation(nativeSAC, "transfer", transferArgs()))
+
+	arbitrary := contractAddress(testContractKey)
+	arbitraryID, err := soroauth.FormatAddress(arbitrary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := addressEntry(callInvocation(arbitrary, "set", []xdr.ScVal{u32Val(1), u32Val(2)}))
+	specs := WithSpecs(map[string]spec.Spec{arbitraryID: builtSpec(t,
+		specFn("set", specIn("a", xdr.ScSpecTypeScSpecTypeU32), specIn("b", xdr.ScSpecTypeScSpecTypeU32)))})
+
+	tests := []struct {
+		name  string
+		entry xdr.SorobanAuthorizationEntry
+		opts  []Option
+		want  error
+	}{
+		// One node for the invocation, one each for from and to, one for
+		// the amount: two nodes stop at "to", three stop at the amount.
+		{"known_address_over_node_limit", transfer, []Option{WithNetwork(testnetPassphrase), WithMaxNodes(2)}, ErrNodeLimit},
+		{"known_amount_over_node_limit", transfer, []Option{WithNetwork(testnetPassphrase), WithMaxNodes(3)}, ErrNodeLimit},
+		{"known_unidentified_amount_over_node_limit", transfer, []Option{WithMaxNodes(3)}, ErrNodeLimit},
+		{"known_argument_over_depth_limit", transfer, []Option{WithNetwork(testnetPassphrase), WithMaxDepth(1)}, ErrDepthLimit},
+		{"named_argument_over_node_limit", named, []Option{specs, WithMaxNodes(2)}, ErrNodeLimit},
+		{"named_argument_over_depth_limit", named, []Option{specs, WithMaxDepth(1)}, ErrDepthLimit},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp, err := Explain(tt.entry, tt.opts...)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if !strings.HasPrefix(err.Error(), "explain: ") {
+				t.Fatalf("error %q is not wrapped with the package prefix", err)
+			}
+			if len(exp.Actions) != 0 || exp.Confidence != "" {
+				t.Fatalf("a refused entry returned a rendering: %+v", exp)
+			}
+		})
+	}
+
+	// The same calls fit when the limits allow every argument, so the
+	// cases above fail because of the limit and not for another reason.
+	for name, opts := range map[string][]Option{
+		"known": {WithNetwork(testnetPassphrase), WithMaxNodes(4), WithMaxDepth(2)},
+		"named": {specs, WithMaxNodes(3), WithMaxDepth(2)},
+	} {
+		t.Run(name+"_fits", func(t *testing.T) {
+			entry := transfer
+			if name == "named" {
+				entry = named
+			}
+			exp := explainChecked(t, entry, opts...)
+			if want := map[string]ActionKind{"known": "token_transfer", "named": ActionInvokeContract}[name]; exp.Actions[0].Kind != want {
+				t.Fatalf("kind %s, want %s", exp.Actions[0].Kind, want)
+			}
+			if _, ok := fieldByName(exp.Actions[0], "arg[0]:a"); name == "named" && !ok {
+				t.Fatalf("the spec did not name the arguments: %+v", exp.Actions[0].Fields)
+			}
+		})
+	}
+}
+
+// TestExplainKnownLimitOnLastArgument: every SEP-41 signature ends in an
+// amount or a ledger, and charging that scalar re-trips a limit already hit
+// by an earlier address, which would hide a dropped error from the address.
+// A signature ending in an address (CAP-46-6's set_admin, for one) has no
+// such backstop, so this swaps one in and requires the address's own limit
+// error to stop the call.
+func TestExplainKnownLimitOnLastArgument(t *testing.T) {
+	saved := registry
+	t.Cleanup(func() { registry = saved })
+	registry = interfaces.New(interfaces.Signature{
+		Interface: "test", Kind: "test_set_admin", Function: "set_admin",
+		Params: []interfaces.Param{{Name: "new_admin", Type: interfaces.ArgAddress}},
+		// Templates kept to words summaryVocabulary already allows; the
+		// wording is not under test here.
+		AssetSummary: "{asset} to {new_admin}",
+		Summary:      "{contract} to {new_admin}",
+	})
+	nativeSAC := sacAddress(t, xdr.MustNewNativeAsset(), testnetPassphrase)
+	entry := addressEntry(callInvocation(nativeSAC, "set_admin", []xdr.ScVal{addrVal(accountAddress(otherKey))}))
+
+	if exp := explainChecked(t, entry, WithNetwork(testnetPassphrase), WithMaxNodes(2)); exp.Actions[0].Kind != "test_set_admin" {
+		t.Fatalf("the swapped-in signature did not match: %+v", exp.Actions[0])
+	}
+	for name, opt := range map[string]Option{"nodes": WithMaxNodes(1), "depth": WithMaxDepth(1)} {
+		t.Run(name, func(t *testing.T) {
+			exp, err := Explain(entry, WithNetwork(testnetPassphrase), opt)
+			if !errors.Is(err, ErrNodeLimit) && !errors.Is(err, ErrDepthLimit) {
+				t.Fatalf("err = %v, want a limit error; got %+v", err, exp)
+			}
+			if len(exp.Actions) != 0 {
+				t.Fatalf("a refused entry returned a rendering: %+v", exp)
+			}
+		})
+	}
+}
+
+// TestExplainNamedCarriesValueNotes: when a spec-named argument's value is
+// itself not understood, the reason reaches Unexplained, attributed to the
+// argument, and the action floors to that value's confidence.
+func TestExplainNamedCarriesValueNotes(t *testing.T) {
+	arbitrary := contractAddress(testContractKey)
+	arbitraryID, err := soroauth.FormatAddress(arbitrary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	specs := WithSpecs(map[string]spec.Spec{arbitraryID: builtSpec(t,
+		specFn("put", specIn("key", xdr.ScSpecTypeScSpecTypeVal)))})
+	entry := addressEntry(callInvocation(arbitrary, "put", []xdr.ScVal{symVal("a\x1bb")}))
+
+	exp := explainChecked(t, entry, specs)
+	a := exp.Actions[0]
+	if _, ok := fieldByName(a, "arg[0]:key"); !ok {
+		t.Fatalf("the spec did not name the argument: %+v", a.Fields)
+	}
+	if a.Confidence != ConfidenceOpaque || exp.Confidence != ConfidenceOpaque {
+		t.Fatalf("confidence action %s, explanation %s; an opaque value must floor the call", a.Confidence, exp.Confidence)
+	}
+	prefix := "Argument 0 of put on " + arbitraryID + ": "
+	found := false
+	for _, n := range exp.Unexplained {
+		if strings.HasPrefix(n, prefix) && len(n) > len(prefix) {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("the value's note did not reach Unexplained: %q", exp.Unexplained)
 	}
 }

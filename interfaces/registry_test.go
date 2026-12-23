@@ -76,3 +76,29 @@ func TestNewCopiesSignatures(t *testing.T) {
 		t.Fatal("registry aliased the caller's slice")
 	}
 }
+
+// TestUnknownArgTypeMatchesNothing: a parameter type the matcher does not
+// know never matches, whatever the value. Lookup relies on this so that a
+// signature with a type added later cannot match on its name alone
+// (CLAUDE.md section 6.6).
+func TestUnknownArgTypeMatchesNothing(t *testing.T) {
+	values := map[string]xdr.ScVal{
+		"address": addrVal(xdr.ScAddressTypeScAddressTypeAccount),
+		"i128":    i128Val(),
+		"u32":     u32Val(),
+		"void":    {Type: xdr.ScValTypeScvVoid},
+	}
+	for _, typ := range []ArgType{0, ArgLedger + 1, -1} {
+		for name, v := range values {
+			if typeMatches(typ, v) {
+				t.Errorf("type %d matched a %s value", typ, name)
+			}
+		}
+		r := New(Signature{Function: "f", Params: []Param{{Name: "x", Type: typ}}})
+		for name, v := range values {
+			if _, ok := r.Lookup("f", []xdr.ScVal{v}); ok {
+				t.Errorf("signature with type %d matched f(%s) on its name", typ, name)
+			}
+		}
+	}
+}
