@@ -10,6 +10,11 @@ a breaking change and is listed here as one.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-02
+
+Unaudited. No breaking changes: every v0.1.0 field and flag is unchanged, and all 31 snapshot cases
+v0.1.0 shipped (62 files) are byte-identical.
+
 ### Added
 
 - Package `spec` reads a contract's own interface spec from its wasm (`FromWasm`, `Parse`, `Section`),
@@ -20,6 +25,17 @@ a breaking change and is listed here as one.
   contract can authorize different arguments from its parameters. On the recorded testnet sample the
   opaque share falls from 89.6% to 4.0%, and on the public sample from 98.8% to 0.0%; the decoded share
   does not change.
+
+- `explain.ExplainEnvelope` explains a whole transaction envelope (v0, v1 or fee bump): the transaction's
+  own fields, what each operation invokes, and what each authorization entry authorizes. The call the
+  transaction makes floors the confidence like the entries do, and an operation the library does not
+  interpret is listed as opaque, never dropped. Soroban resource limits and footprint are not shown, and
+  the renderings say so. The node limit covers the whole envelope. `render.EnvelopeText` and
+  `render.EnvelopeJSON` render it; `explain.ActionUploadWasm` is the new action kind for a wasm upload.
+- CLI `--envelope <base64|->`, the envelope counterpart of `--entry`, with the same decode limits.
+- Seven snapshot cases from real testnet and public-network transactions, recorded in
+  `testdata/live/envelopes.json`. Each transaction hash is recomputed from its envelope offline, and the
+  live run checks every decoded action against the host's events or ledger state.
 
 - CLI `--rpc <url>`: fetches the published spec of each contract an entry calls and names its arguments.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
@@ -99,4 +115,5 @@ First release. Unaudited.
 - `github.com/soroauth/soroauth-go` v0.1.0
 - `github.com/stellar/go-stellar-sdk` v0.7.3
 
+[0.2.0]: https://github.com/soroauth/soroauth-explain/releases/tag/v0.2.0
 [0.1.0]: https://github.com/soroauth/soroauth-explain/releases/tag/v0.1.0
