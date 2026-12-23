@@ -356,7 +356,7 @@ func TestRenderScError(t *testing.T) {
 		}
 	}
 	if len(scErrorTypeNames) != 10 || len(scErrorCodeNames) != 10 {
-		t.Errorf("name tables have %d types and %d codes; go-stellar-sdk v0.7.3 xdr_generated.go defines 10 of each",
+		t.Errorf("name tables have %d types and %d codes; go-stellar-sdk v0.9.0 xdr_generated.go defines 10 of each",
 			len(scErrorTypeNames), len(scErrorCodeNames))
 	}
 
@@ -427,6 +427,9 @@ func TestRenderAddressEveryType(t *testing.T) {
 			"address(claimable_balance)", ConfidenceOpaque},
 		{"liquidity_pool", xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeLiquidityPool, LiquidityPoolId: &pool},
 			"address(liquidity_pool)", ConfidenceOpaque},
+		{"muxed_contract", xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeMuxedContract,
+			MuxedContract: &xdr.MuxedContract{Id: 1, ContractId: xdr.ContractId(testContractKey)}},
+			"address(muxed_contract)", ConfidenceOpaque},
 		{"unknown", xdr.ScAddress{Type: xdr.ScAddressType(9)}, "address(unknown(9))", ConfidenceOpaque},
 		// An account or contract arm with no payload is refused by
 		// FormatAddress and stays opaque, not a zero key.

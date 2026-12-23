@@ -157,7 +157,7 @@ func ExplainPreimage(preimage xdr.HashIdPreimage, payload [32]byte, opts ...Opti
 // Go rather than decoded.
 //
 // The SDK's XDR encoder dereferences union arms and keys without a nil check:
-// the preimage's own arm (go-stellar-sdk v0.7.3 xdr/xdr_generated.go:34481),
+// the preimage's own arm (go-stellar-sdk v0.9.0 xdr/xdr_generated.go:34799),
 // and an account address with a nil ed25519 key anywhere in the invocation
 // tree (xdr/account_id.go:28, the case internal/scaddr describes). A decoded
 // preimage cannot hold either, and neither can one soroauth.Preimage built,

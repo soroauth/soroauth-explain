@@ -5,7 +5,7 @@
 // address with a nil AccountId and a contract address with a nil ContractId,
 // but an account address whose AccountId is present with a nil Ed25519 key
 // reaches xdr.AccountId.GetAddress, which dereferences the key and panics
-// (go-stellar-sdk v0.7.3 xdr/account_id.go:28). Decoded XDR never produces
+// (go-stellar-sdk v0.9.0 xdr/account_id.go:28). Decoded XDR never produces
 // that value: the decoder always allocates the key and rejects any other key
 // type (xdr/xdr_generated.go:51613 and :51621). A value built in Go can, and
 // this module's packages take Go values, so every FormatAddress call here is

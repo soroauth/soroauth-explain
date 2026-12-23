@@ -333,7 +333,7 @@ into a file without re-running its command — this table will age.
 |---|---|---|
 | Go toolchain | `go1.25.4 darwin/arm64` locally; write the exact local version as the `toolchain` line | `go version` |
 | Go floor | `go 1.25.0` | `grep '^go ' go.mod` in soroauth-go; its floor is forced by the SDK, whose own `go.mod` declares `go 1.25` |
-| `github.com/stellar/go-stellar-sdk` | `v0.7.3` | `grep go-stellar-sdk go.mod` in soroauth-go |
+| `github.com/stellar/go-stellar-sdk` | `v0.9.0` (re-pinned 2026-12-23 from `v0.7.3`, issue #39) | `grep go-stellar-sdk go.mod`; soroauth-go v0.1.0 itself requires `v0.7.3` |
 | `github.com/soroauth/soroauth-go` | `v0.1.0` — see §0 | `git show v0.1.0:inspect.go \| grep 'func Inspect'`; its `EntryInfo` covers §6.2 and its dep graph is clean |
 | Node (snapshot tooling, if any) | local is `v26.9.0`, CI uses `22` | `node --version`; soroauth-go's `ci.yml` |
 
