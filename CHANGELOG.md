@@ -10,6 +10,11 @@ a breaking change and is listed here as one.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-11-02
+
+Unaudited. No breaking changes: every v0.1.0 field and flag is unchanged, and all 31 snapshot cases
+v0.1.0 shipped (62 files) are byte-identical.
+
 ### Added
 
 - Package `spec` reads a contract's own interface spec from its wasm (`FromWasm`, `Parse`, `Section`),
@@ -21,9 +26,38 @@ a breaking change and is listed here as one.
   opaque share falls from 89.6% to 4.0%, and on the public sample from 98.8% to 0.0%; the decoded share
   does not change.
 
+- `explain.ExplainEnvelope` explains a whole transaction envelope (v0, v1 or fee bump): the transaction's
+  own fields, what each operation invokes, and what each authorization entry authorizes. The call the
+  transaction makes floors the confidence like the entries do, and an operation the library does not
+  interpret is listed as opaque, never dropped. Soroban resource limits and footprint are not shown, and
+  the renderings say so. The node limit covers the whole envelope. `render.EnvelopeText` and
+  `render.EnvelopeJSON` render it; `explain.ActionUploadWasm` is the new action kind for a wasm upload.
+- CLI `--envelope <base64|->`, the envelope counterpart of `--entry`, with the same decode limits.
+- Seven snapshot cases from real testnet and public-network transactions, recorded in
+  `testdata/live/envelopes.json`. Each transaction hash is recomputed from its envelope offline, and the
+  live run checks every decoded action against the host's events or ledger state.
+
 - CLI `--rpc <url>`: fetches the published spec of each contract an entry calls and names its arguments.
   It is the only network access in the tool and happens only when given. A failed fetch degrades to the
   offline rendering, and `--strict` still fails on a spec-named call.
+- CLI: a `--network` value that is neither `testnet` nor `public` and does not look like a passphrase
+  (it has no ` ; `), such as `tesnet`, `Testnet` or `mainnet`, now gets a note on stderr. It is still used
+  verbatim as before, so it labels no contract; the note says why the output then says a token is "not
+  identified on this network". Stdout and exit codes are unchanged.
+
+### Changed
+
+- CLI `--rpc` requires `https`. Plain `http` is accepted only to a loopback IP literal (`127.0.0.0/8` or
+  `[::1]`), and redirects are held to the same rule. Before, any `http://` URL was accepted, so anyone on
+  the path could supply the spec that names an entry's arguments. A command that passed a non-loopback
+  `http://` URL now exits 2.
+
+### Changed
+
+- CLI exit codes are one table: `soroauth-explain help` (and the usage text printed on a usage error) now
+  ends with the exit statuses, and the README lists them as a table. The codes themselves are unchanged
+  (0 success, 1 error, 2 usage, 3 `--strict` and not decoded); tests produce each one from a real command
+  line and check the README table against the code.
 
 ### Changed
 
@@ -36,6 +70,20 @@ a breaking change and is listed here as one.
 
 - `WithAssets` kept a reference to the caller's slice until `Explain` ran; it now copies its arguments
   when called.
+- `Explain` panicked on an account address whose `AccountId` has a nil ed25519 key, in the credentials,
+  a delegate, a called contract or a deployer, and `spec.Contracts` (and so `spec.RPC.Fetch`) panicked on
+  one in the call tree. Each is now refused with `ErrEmptyArm`, or skipped by `spec.Contracts`; as an
+  argument value it renders `opaque`. Decoded XDR cannot produce such a value; an entry built in Go can.
+- A nil arm that `soroauth.Inspect` reads (a nil credentials arm, a nil root `ContractFn`, or a
+  credentials, delegate or root contract address with no payload) now matches `ErrEmptyArm`, as the same
+  arm in a sub-invocation already did. Delegates nested deeper than the depth limit are refused with
+  `ErrDepthLimit` before `Inspect` walks them.
+
+- `spec.RPC.Wasm` (and so `Spec`, `Fetch` and `--rpc`) accepted whatever entry the RPC returned for a
+  contract's instance key, so an RPC answering with another contract's instance yielded that contract's
+  spec: its code hashes to the wasm hash in the instance the same response supplied. The entry must now
+  carry the requested contract, key and durability, or the fetch fails with the new `spec.ErrWrongEntry`
+  and the call is explained as it would be without a spec.
 
 ## [0.1.0] - 2026-09-29
 
@@ -106,4 +154,5 @@ First release. Unaudited.
 - `github.com/soroauth/soroauth-go` v0.1.0
 - `github.com/stellar/go-stellar-sdk` v0.7.3
 
+[0.2.0]: https://github.com/soroauth/soroauth-explain/releases/tag/v0.2.0
 [0.1.0]: https://github.com/soroauth/soroauth-explain/releases/tag/v0.1.0
