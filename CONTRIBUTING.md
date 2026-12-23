@@ -60,7 +60,8 @@ The generator refuses to run with a dirty working tree, so a regeneration cannot
 Commit your code change first, run the generator, then add the regenerated files to that same commit
 before you push it. The generator also rewrites `testdata/entries/`: inputs copied from soroauth-go's
 golden vectors at the version `go.mod` pins, and the built cases defined in `cmd/gensnapshots/main.go`.
-To add a case, add it there, not as a hand-written file.
+To add a case, add it there, not as a hand-written file. It also writes `testdata/README.md`, the table of every case
+with the confidence its rendering reports; `TestSnapshotIndexUpToDate` fails if that table is stale.
 
 **A pull request that changes a snapshot must say in its body what changed in the rendering and why.** A
 snapshot diff with no explanation cannot be reviewed and will be closed. Changing a case from `opaque` to
