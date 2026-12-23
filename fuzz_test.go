@@ -54,6 +54,11 @@ func fuzzSeeds(t testing.TB) map[string][]byte {
 		if err := json.Unmarshal(raw, &e); err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
+		if e.EntryXDR == "" {
+			// A transaction envelope case (envelope_xdr): not an
+			// authorization entry, so not a seed for Explain.
+			continue
+		}
 		b, err := base64.StdEncoding.DecodeString(e.EntryXDR)
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
