@@ -29,8 +29,8 @@ type exitCode struct {
 // it.
 var exitCodes = []exitCode{
 	{exitOK, "exitOK", "success: the explanation, usage or completion script was printed"},
-	{exitError, "exitError", "the entry could not be read, decoded or explained; stdout is empty"},
-	{exitUsage, "exitUsage", "usage error: an unknown flag or command, a stray argument, a missing --entry, or a malformed --asset, --rpc or --shell; stdout is empty"},
+	{exitError, "exitError", "the input could not be read, decoded or explained; stdout is empty"},
+	{exitUsage, "exitUsage", "usage error: an unknown flag or command, a stray argument, not exactly one of --entry and --envelope, or a malformed --asset, --rpc or --shell; stdout is empty"},
 	{exitNotDecoded, "exitNotDecoded", "--strict was given and the explanation is not decoded; the rendering is still printed"},
 }
 

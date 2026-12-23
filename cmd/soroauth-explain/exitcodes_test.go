@@ -38,7 +38,7 @@ func TestExitCodes(t *testing.T) {
 			}},
 		{"missing_entry", exitUsage, nil,
 			func(t *testing.T, stdout, stderr string) {
-				if stdout != "" || !strings.Contains(stderr, "--entry is required") || !strings.Contains(stderr, exitStatusText()) {
+				if stdout != "" || !strings.Contains(stderr, "exactly one of --entry and --envelope is required") || !strings.Contains(stderr, exitStatusText()) {
 					t.Fatalf("stdout %q, stderr %q", stdout, stderr)
 				}
 			}},
