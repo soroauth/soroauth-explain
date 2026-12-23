@@ -1,0 +1,52 @@
+{
+  "actions": [
+    {
+      "confidence": "partial",
+      "contract": "CB3PFGUNKK7DQN45SWUIN6LNVD7A4ZKDATALYG6KUOEYVK34S7AICN6U",
+      "fields": [
+        {
+          "confidence": "decoded",
+          "name": "contract",
+          "value": "CB3PFGUNKK7DQN45SWUIN6LNVD7A4ZKDATALYG6KUOEYVK34S7AICN6U"
+        },
+        {
+          "confidence": "decoded",
+          "name": "function",
+          "value": "transfer"
+        },
+        {
+          "confidence": "decoded",
+          "name": "from",
+          "value": "GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX"
+        },
+        {
+          "confidence": "decoded",
+          "name": "to",
+          "value": "GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6"
+        },
+        {
+          "confidence": "partial",
+          "name": "amount",
+          "value": "1000000000"
+        }
+      ],
+      "function": "transfer",
+      "kind": "token_transfer",
+      "summary": "Transfer 1000000000 units of the token at CB3PFGUNKK7DQN45SWUIN6LNVD7A4ZKDATALYG6KUOEYVK34S7AICN6U from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6"
+    }
+  ],
+  "address_bound": false,
+  "confidence": "partial",
+  "network_checked": true,
+  "nonce": 7,
+  "notes": [
+    "This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for."
+  ],
+  "payload": "c69e5df5832f7a9b813637328cd767b9098623d387503f1ea4ac86156b0f0b5e",
+  "preimage_type": "soroban_authorization",
+  "unexplained": [
+    "The token at CB3PFGUNKK7DQN45SWUIN6LNVD7A4ZKDATALYG6KUOEYVK34S7AICN6U is not identified on this network, so its asset and decimal places are unknown; amounts are shown as raw integers in its smallest unit.",
+    "The call matches the SEP-41 transfer signature, but a matching signature does not show that the contract at CB3PFGUNKK7DQN45SWUIN6LNVD7A4ZKDATALYG6KUOEYVK34S7AICN6U behaves as SEP-41 describes."
+  ],
+  "valid_until_ledger": 1000
+}

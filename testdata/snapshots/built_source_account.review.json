@@ -1,0 +1,3 @@
+{
+  "error": "soroauth: build preimage: credentials are source-account, which carry no signature payload"
+}

@@ -1,0 +1,21 @@
+Signing payload: 3275843db79f90bf527939a07d795a8d3deb25b36de50c8db7e11b239ec674c6 [partial]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [partial] Call do_thing on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ with 2 arguments, named by the spec the contract publishes
+      contract          = CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ [decoded]
+      function          = do_thing [decoded]
+      arguments         = 2 [decoded]
+      arg[0]:xlm_amount = i128(1000000000) [decoded]
+      arg[1]:recipient  = GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6 [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.
+
+Not determined:
+  - The argument names of do_thing on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ come from the spec the contract publishes. They are the names of the function's parameters; a contract can authorize different arguments from those it is called with, so a name may not describe the value beside it. A name also says nothing about what the contract does with a value, so the call is not interpreted.

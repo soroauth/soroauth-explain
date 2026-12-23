@@ -1,0 +1,22 @@
+Signing payload: 9becd22572447fb42c4aeac95f2df174f19d4021b75f818d0803cb9220a42fcf [partial]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [partial] Call configure on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ with 2 arguments, named by the spec the contract publishes
+      contract      = CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ [decoded]
+      function      = configure [decoded]
+      arguments     = 2 [decoded]
+      arg[0]        = u32(5) [decoded]
+      arg[1]:window = u32(60) [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.
+
+Not determined:
+  - Argument 0 of configure on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ has a name in the contract's spec outside A-Z, a-z, 0-9 and underscore, which is not shown.
+  - The argument names of configure on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ come from the spec the contract publishes. They are the names of the function's parameters; a contract can authorize different arguments from those it is called with, so a name may not describe the value beside it. A name also says nothing about what the contract does with a value, so the call is not interpreted.

@@ -1,0 +1,52 @@
+{
+  "actions": [
+    {
+      "confidence": "partial",
+      "contract": "CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ",
+      "fields": [
+        {
+          "confidence": "decoded",
+          "name": "contract",
+          "value": "CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ"
+        },
+        {
+          "confidence": "decoded",
+          "name": "function",
+          "value": "configure"
+        },
+        {
+          "confidence": "decoded",
+          "name": "arguments",
+          "value": "2"
+        },
+        {
+          "confidence": "decoded",
+          "name": "arg[0]",
+          "value": "u32(5)"
+        },
+        {
+          "confidence": "decoded",
+          "name": "arg[1]:window",
+          "value": "u32(60)"
+        }
+      ],
+      "function": "configure",
+      "kind": "invoke_contract",
+      "summary": "Call configure on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ with 2 arguments, named by the spec the contract publishes"
+    }
+  ],
+  "address_bound": false,
+  "confidence": "partial",
+  "network_checked": true,
+  "nonce": 7,
+  "notes": [
+    "This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for."
+  ],
+  "payload": "9becd22572447fb42c4aeac95f2df174f19d4021b75f818d0803cb9220a42fcf",
+  "preimage_type": "soroban_authorization",
+  "unexplained": [
+    "Argument 0 of configure on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ has a name in the contract's spec outside A-Z, a-z, 0-9 and underscore, which is not shown.",
+    "The argument names of configure on CBCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEJ5HZ come from the spec the contract publishes. They are the names of the function's parameters; a contract can authorize different arguments from those it is called with, so a name may not describe the value beside it. A name also says nothing about what the contract does with a value, so the call is not interpreted."
+  ],
+  "valid_until_ledger": 1000
+}
