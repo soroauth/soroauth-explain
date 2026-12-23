@@ -41,7 +41,7 @@ func TestSnapshots(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, format := range snapshot.Formats {
+			for _, format := range snapshot.FormatsFor(e) {
 				want, err := snapshot.Read(snapshotsDir, e.Name, format)
 				if err != nil {
 					t.Fatalf("%v (regenerate with `go run ./cmd/gensnapshots`)", err)
@@ -83,7 +83,7 @@ func TestSnapshotsHaveInputs(t *testing.T) {
 	}
 	want := map[string]bool{}
 	for _, e := range entries {
-		for _, f := range snapshot.Formats {
+		for _, f := range snapshot.FormatsFor(e) {
 			want[e.Name+"."+f] = true
 		}
 	}
@@ -225,8 +225,9 @@ func TestImpostorNeverLabelled(t *testing.T) {
 		})
 	}
 
-	// The committed impostor snapshot must hold the same line.
-	for _, format := range snapshot.Formats {
+	// The committed impostor snapshots, its review included, must hold the
+	// same line.
+	for _, format := range append(append([]string{}, snapshot.Formats...), snapshot.ReviewFormats...) {
 		b, err := snapshot.Read(snapshotsDir, "built_impostor_transfer", format)
 		if err != nil {
 			t.Fatal(err)
@@ -235,6 +236,33 @@ func TestImpostorNeverLabelled(t *testing.T) {
 			if bytes.Contains(b, []byte(label)) {
 				t.Errorf("committed impostor snapshot .%s contains %q", format, label)
 			}
+		}
+	}
+}
+
+// TestSnapshotIndexUpToDate: testdata/README.md is the generated table of
+// every case. It must list exactly the committed inputs with the confidence
+// their renderings report, so a case added, removed or changed without
+// regenerating fails here as well as in the drift job.
+func TestSnapshotIndexUpToDate(t *testing.T) {
+	entries, err := snapshot.LoadEntries(entriesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := snapshot.Index(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(snapshot.IndexPath)
+	if err != nil {
+		t.Fatalf("%v (regenerate with `go run ./cmd/gensnapshots`)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s is stale at %s\n(regenerate with `go run ./cmd/gensnapshots`)", snapshot.IndexPath, firstDifference(got, want))
+	}
+	for _, e := range entries {
+		if !bytes.Contains(got, []byte("| `"+e.Name+"` |")) {
+			t.Errorf("case %s is not in %s", e.Name, snapshot.IndexPath)
 		}
 	}
 }

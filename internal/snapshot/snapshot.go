@@ -19,6 +19,7 @@ import (
 	explain "github.com/soroauth/soroauth-explain"
 	"github.com/soroauth/soroauth-explain/render"
 	"github.com/soroauth/soroauth-explain/spec"
+	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
@@ -26,7 +27,23 @@ import (
 // extensions.
 var Formats = []string{"txt", "json"}
 
-// Entry is one input case in testdata/entries.
+// ReviewFormats are the extra formats an authorization-entry case has: its
+// signing preimage, as soroauth-go builds it, rendered by render.ReviewText
+// and render.ReviewJSON. An envelope case has none; it is not one entry with
+// one payload.
+var ReviewFormats = []string{"review.txt", "review.json"}
+
+// FormatsFor returns every format the case e has a snapshot for.
+func FormatsFor(e Entry) []string {
+	if e.EntryXDR == "" {
+		return Formats
+	}
+	return append(append([]string{}, Formats...), ReviewFormats...)
+}
+
+// Entry is one input case in testdata/entries. A case is either one
+// authorization entry (EntryXDR) or one transaction envelope (EnvelopeXDR),
+// never both.
 type Entry struct {
 	Name              string   `json:"name"`
 	Source            string   `json:"source"`
@@ -34,9 +51,10 @@ type Entry struct {
 	Assets            []string `json:"assets,omitempty"` // candidates for explain.WithAssets, as CODE:ISSUER
 	// Specs are contract spec sections (spec.Section), base64, keyed by
 	// contract address, for explain.WithSpecs.
-	Specs      map[string]string `json:"specs,omitempty"`
-	SpecSource string            `json:"spec_source,omitempty"`
-	EntryXDR   string            `json:"entry_xdr"`
+	Specs       map[string]string `json:"specs,omitempty"`
+	SpecSource  string            `json:"spec_source,omitempty"`
+	EntryXDR    string            `json:"entry_xdr,omitempty"`
+	EnvelopeXDR string            `json:"envelope_xdr,omitempty"`
 }
 
 // ParseSpecs decodes an entry's recorded spec sections.
@@ -105,9 +123,8 @@ func LoadEntries(dir string) ([]Entry, error) {
 // is said. Only an entry that does not decode is an error here, because that
 // is a broken fixture rather than a behaviour.
 func Render(e Entry) (map[string][]byte, error) {
-	var entry xdr.SorobanAuthorizationEntry
-	if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
-		return nil, fmt.Errorf("%s: decode entry: %w", e.Name, err)
+	if (e.EntryXDR == "") == (e.EnvelopeXDR == "") {
+		return nil, fmt.Errorf("%s: a case needs exactly one of entry_xdr and envelope_xdr", e.Name)
 	}
 	assets, err := ParseAssets(e.Assets)
 	if err != nil {
@@ -117,25 +134,92 @@ func Render(e Entry) (map[string][]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", e.Name, err)
 	}
-	exp, err := explain.Explain(entry, explain.WithNetwork(e.NetworkPassphrase), explain.WithAssets(assets...), explain.WithSpecs(specs))
-	if err != nil {
-		refusal, jerr := json.MarshalIndent(map[string]string{"error": err.Error()}, "", "  ")
-		if jerr != nil {
-			return nil, jerr
+	opts := []explain.Option{explain.WithNetwork(e.NetworkPassphrase), explain.WithAssets(assets...), explain.WithSpecs(specs)}
+
+	var (
+		text   string
+		js     []byte
+		expErr error
+	)
+	if e.EnvelopeXDR != "" {
+		var env xdr.TransactionEnvelope
+		if err := xdr.SafeUnmarshalBase64(e.EnvelopeXDR, &env); err != nil {
+			return nil, fmt.Errorf("%s: decode envelope: %w", e.Name, err)
 		}
-		return map[string][]byte{
-			"txt":  []byte("error: " + err.Error() + "\n"),
-			"json": append(refusal, '\n'),
-		}, nil
+		exp, err := explain.ExplainEnvelope(env, opts...)
+		if expErr = err; err == nil {
+			text = render.EnvelopeText(exp)
+			if js, err = render.EnvelopeJSON(exp); err != nil {
+				return nil, fmt.Errorf("%s: %w", e.Name, err)
+			}
+		}
+	} else {
+		var entry xdr.SorobanAuthorizationEntry
+		if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
+			return nil, fmt.Errorf("%s: decode entry: %w", e.Name, err)
+		}
+		exp, err := explain.Explain(entry, opts...)
+		if expErr = err; err == nil {
+			text = render.Text(exp)
+			if js, err = render.JSON(exp); err != nil {
+				return nil, fmt.Errorf("%s: %w", e.Name, err)
+			}
+		}
 	}
-	js, err := render.JSON(exp)
+	out := map[string][]byte{"txt": []byte(text), "json": js}
+	if expErr != nil {
+		refuse(out, "txt", "json", expErr)
+	}
+	if e.EntryXDR == "" {
+		return out, nil
+	}
+
+	var entry xdr.SorobanAuthorizationEntry
+	if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
+		return nil, fmt.Errorf("%s: decode entry: %w", e.Name, err)
+	}
+	rev, err := review(entry, e.NetworkPassphrase, opts)
+	if err != nil {
+		refuse(out, "review.txt", "review.json", err)
+		return out, nil
+	}
+	rjs, err := render.ReviewJSON(rev)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", e.Name, err)
 	}
-	return map[string][]byte{
-		"txt":  []byte(render.Text(exp)),
-		"json": js,
-	}, nil
+	out["review.txt"], out["review.json"] = []byte(render.ReviewText(rev)), rjs
+	return out, nil
+}
+
+// ReviewLedger is the expiration a case's preimage is built with when the
+// entry carries none of its own, as an unsigned entry may.
+const ReviewLedger = 4242
+
+// review builds the preimage soroauth-go would hand a Signer for entry and
+// reviews it. The entry's own expiration is used where it has one, so the
+// review reads the same ledger the entry's rendering shows.
+func review(entry xdr.SorobanAuthorizationEntry, passphrase string, opts []explain.Option) (explain.Review, error) {
+	valid := uint32(ReviewLedger)
+	if info, err := soroauth.Inspect(entry); err == nil && info.ValidUntilLedger != 0 {
+		valid = info.ValidUntilLedger
+	}
+	pre, err := soroauth.Preimage(entry, valid, passphrase)
+	if err != nil {
+		return explain.Review{}, err
+	}
+	payload, err := soroauth.Payload(pre)
+	if err != nil {
+		return explain.Review{}, err
+	}
+	return explain.ExplainPreimage(pre, payload, opts...)
+}
+
+// refuse records a refusal as a case's rendering in a text and a JSON format.
+// A map of one string always marshals, so the JSON error is not checked.
+func refuse(out map[string][]byte, txt, js string, err error) {
+	refusal, _ := json.MarshalIndent(map[string]string{"error": err.Error()}, "", "  ")
+	out[txt] = []byte("error: " + err.Error() + "\n")
+	out[js] = append(refusal, '\n')
 }
 
 // Path is where a case's snapshot for a format lives.
@@ -151,4 +235,81 @@ func Read(dir, name, format string) ([]byte, error) {
 		return nil, fmt.Errorf("explain: read snapshot %s.%s: %w", name, format, explain.ErrNoSnapshot)
 	}
 	return b, err
+}
+
+// IndexPath is the generated table of every case, beside the directories it
+// describes.
+const IndexPath = "testdata/README.md"
+
+// Index renders the table of cases written to IndexPath: each case's name,
+// the confidence its rendering reports (or that Explain refused it), the
+// network and candidate assets it is explained with, and where its input
+// came from. It is generated, never edited: cmd/gensnapshots writes it and
+// the snapshot gate compares it, so the table cannot drift from the inputs.
+//
+// The confidence column is read from the case's JSON rendering, so it says
+// what the committed snapshot says and nothing the table derived on its own.
+func Index(entries []Entry) ([]byte, error) {
+	sorted := append([]Entry(nil), entries...)
+	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Name < sorted[j].Name })
+
+	var b strings.Builder
+	b.WriteString("<!-- Generated by `go run ./cmd/gensnapshots`. Do not edit; see CONTRIBUTING.md. -->\n\n")
+	b.WriteString("# Snapshot cases\n\n")
+	b.WriteString("Every input in `entries/` and the confidence its committed rendering in `snapshots/` reports.\n")
+	b.WriteString("Inputs are copied from soroauth-go's golden vectors at the version `go.mod` pins, built by\n")
+	b.WriteString("`cmd/gensnapshots`, or taken from a recorded live run; the source column says which.\n")
+	b.WriteString("`refused` means `Explain` returned an error, which the snapshot records.\n\n")
+	fmt.Fprintf(&b, "%d cases.\n\n", len(sorted))
+	b.WriteString("| Case | Confidence | Network | Candidate assets | Source |\n")
+	b.WriteString("|---|---|---|---|---|\n")
+	for _, e := range sorted {
+		out, err := Render(e)
+		if err != nil {
+			return nil, err
+		}
+		var r struct {
+			Confidence string `json:"confidence"`
+			Error      string `json:"error"`
+		}
+		if err := json.Unmarshal(out["json"], &r); err != nil {
+			return nil, fmt.Errorf("%s: read rendering: %w", e.Name, err)
+		}
+		conf := r.Confidence
+		switch {
+		case r.Error != "":
+			conf = "refused"
+		case conf == "":
+			return nil, fmt.Errorf("%s: rendering reports no confidence", e.Name)
+		}
+		assets := "none"
+		if len(e.Assets) > 0 {
+			assets = "`" + strings.Join(e.Assets, "`, `") + "`"
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %s | %s | %s |\n",
+			e.Name, conf, networkName(e.NetworkPassphrase), assets, cell(e.Source))
+	}
+	return []byte(b.String()), nil
+}
+
+// networkName shortens the two well-known passphrases; any other is shown
+// whole, since a table that guessed a name for it would say more than it knows.
+func networkName(passphrase string) string {
+	switch passphrase {
+	case "Test SDF Network ; September 2015":
+		return "testnet"
+	case "Public Global Stellar Network ; September 2015":
+		return "public"
+	case "":
+		return "none"
+	}
+	return cell(passphrase)
+}
+
+// cell makes free text safe inside a Markdown table cell: a pipe would end
+// the cell and a newline would end the row.
+func cell(s string) string {
+	s = strings.ReplaceAll(s, "\\", "\\\\")
+	s = strings.ReplaceAll(s, "|", "\\|")
+	return strings.Join(strings.Fields(s), " ")
 }

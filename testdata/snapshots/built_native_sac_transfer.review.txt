@@ -1,0 +1,19 @@
+Signing payload: 9b5e3efba77a0b16aa5f15dd25bdecc3014fb5d2c7cddbddf2fa5ab5e63250e6 [decoded]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [decoded] Transfer 100.0000000 native from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6
+      contract = CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC [decoded]
+      function = transfer [decoded]
+      asset    = native [decoded]
+      from     = GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX [decoded]
+      to       = GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6 [decoded]
+      amount   = 100.0000000 (raw 1000000000) [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.

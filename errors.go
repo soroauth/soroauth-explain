@@ -58,4 +58,25 @@ var (
 	// reviewed. The gate refuses it rather than skipping it, so adding an
 	// input without its expected output fails loudly.
 	ErrNoSnapshot = errors.New("no committed snapshot")
+
+	// ErrPayloadMismatch is returned by ExplainPreimage when the payload it
+	// is given is not the SHA-256 of the preimage it is given.
+	//
+	// A signer is handed both (soroauth-go v0.1.0 signer.go:37-42). If they
+	// disagree, explaining the preimage would describe bytes other than the
+	// ones about to be signed, so the review is refused.
+	ErrPayloadMismatch = errors.New("payload does not match the preimage")
+
+	// ErrNetworkMismatch is returned by ExplainPreimage when WithNetwork was
+	// given and the preimage is bound to a different network id.
+	//
+	// The network id is part of the signed bytes, and asset labels are
+	// derived per network, so a review on the wrong network would label
+	// contracts the signature does not concern.
+	ErrNetworkMismatch = errors.New("preimage is bound to a different network")
+
+	// ErrNotAuthorizationPreimage is returned by ExplainPreimage for a
+	// HashIdPreimage whose arm is not one of the two Soroban authorization
+	// arms, and so does not authorize an invocation tree.
+	ErrNotAuthorizationPreimage = errors.New("not a Soroban authorization preimage")
 )

@@ -6,6 +6,15 @@
 // authorize. It never signs, holds a key, or reaches the network on the
 // offline path.
 //
+// # Review before signing
+//
+// The two libraries meet at the signing payload. soroauth-go passes every
+// Signer the preimage it is about to sign together with its payload, and
+// ExplainPreimage takes exactly those two values: it checks that the payload
+// is the preimage's hash, checks the network, and explains the invocation
+// with the same walk Explain uses. A signer can therefore look at what it
+// signs instead of signing a bare digest.
+//
 // # Confidence
 //
 // Every explanation, action and field carries one of three confidence levels:

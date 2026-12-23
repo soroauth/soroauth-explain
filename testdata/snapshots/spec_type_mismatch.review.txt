@@ -1,0 +1,23 @@
+Signing payload: 54c0c9878dede0da751a986d2434e733e725b6d64f9c6e7dab590f1b89df4d35 [opaque]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [opaque] Call set_price on CAAL5BZAQ3W2G5CZX4HVLWNQIJISQ62ZNXXYCX2LONG4FFLRRYEYONZC with 3 arguments
+      contract  = CAAL5BZAQ3W2G5CZX4HVLWNQIJISQ62ZNXXYCX2LONG4FFLRRYEYONZC [decoded]
+      function  = set_price [decoded]
+      arguments = 3 [decoded]
+      arg[0]    = GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX [decoded]
+      arg[1]    = sym(BTC) [decoded]
+      arg[2]    = sym(high) [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.
+
+Not determined:
+  - The spec the contract at CAAL5BZAQ3W2G5CZX4HVLWNQIJISQ62ZNXXYCX2LONG4FFLRRYEYONZC publishes declares set_price with different arguments from this call, so its argument names are not used.
+  - The function set_price on CAAL5BZAQ3W2G5CZX4HVLWNQIJISQ62ZNXXYCX2LONG4FFLRRYEYONZC is not interpreted by this library; its 3 arguments are shown as raw values.

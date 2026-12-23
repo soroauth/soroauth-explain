@@ -1,0 +1,54 @@
+{
+  "actions": [
+    {
+      "confidence": "decoded",
+      "contract": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+      "fields": [
+        {
+          "confidence": "decoded",
+          "name": "contract",
+          "value": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75"
+        },
+        {
+          "confidence": "decoded",
+          "name": "function",
+          "value": "transfer"
+        },
+        {
+          "confidence": "decoded",
+          "name": "asset",
+          "value": "USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
+        },
+        {
+          "confidence": "decoded",
+          "name": "from",
+          "value": "GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX"
+        },
+        {
+          "confidence": "decoded",
+          "name": "to",
+          "value": "GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6"
+        },
+        {
+          "confidence": "decoded",
+          "name": "amount",
+          "raw": "1000000000",
+          "value": "100.0000000"
+        }
+      ],
+      "function": "transfer",
+      "kind": "token_transfer",
+      "summary": "Transfer 100.0000000 USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6"
+    }
+  ],
+  "address_bound": false,
+  "confidence": "decoded",
+  "network_checked": true,
+  "nonce": 7,
+  "notes": [
+    "This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for."
+  ],
+  "payload": "893e739126dc4c30fcaf53c1da791a329fe4d573753b9c6783415f4412b79040",
+  "preimage_type": "soroban_authorization",
+  "valid_until_ledger": 1000
+}
