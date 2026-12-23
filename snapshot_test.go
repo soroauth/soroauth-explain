@@ -238,3 +238,30 @@ func TestImpostorNeverLabelled(t *testing.T) {
 		}
 	}
 }
+
+// TestSnapshotIndexUpToDate: testdata/README.md is the generated table of
+// every case. It must list exactly the committed inputs with the confidence
+// their renderings report, so a case added, removed or changed without
+// regenerating fails here as well as in the drift job.
+func TestSnapshotIndexUpToDate(t *testing.T) {
+	entries, err := snapshot.LoadEntries(entriesDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := snapshot.Index(entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(snapshot.IndexPath)
+	if err != nil {
+		t.Fatalf("%v (regenerate with `go run ./cmd/gensnapshots`)", err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("%s is stale at %s\n(regenerate with `go run ./cmd/gensnapshots`)", snapshot.IndexPath, firstDifference(got, want))
+	}
+	for _, e := range entries {
+		if !bytes.Contains(got, []byte("| `"+e.Name+"` |")) {
+			t.Errorf("case %s is not in %s", e.Name, snapshot.IndexPath)
+		}
+	}
+}

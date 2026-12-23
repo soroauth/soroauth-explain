@@ -1,4 +1,5 @@
-// Command gensnapshots regenerates testdata/entries and testdata/snapshots.
+// Command gensnapshots regenerates testdata/entries, testdata/snapshots and
+// the table of cases in testdata/README.md.
 //
 // Run it from the module root with `go run ./cmd/gensnapshots`. It refuses to run
 // with a dirty working tree, so a regeneration can only ever change what the
@@ -95,7 +96,14 @@ func run() error {
 			}
 		}
 	}
-	fmt.Printf("gensnapshots: wrote %d entries and %d snapshots\n", len(entries), len(entries)*len(snapshot.Formats))
+	index, err := snapshot.Index(entries)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(snapshot.IndexPath, index, 0o644); err != nil {
+		return err
+	}
+	fmt.Printf("gensnapshots: wrote %d entries, %d snapshots and %s\n", len(entries), len(entries)*len(snapshot.Formats), snapshot.IndexPath)
 	return nil
 }
 
