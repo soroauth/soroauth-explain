@@ -29,6 +29,34 @@ jobs:
       - name: explain live entries
         run: go test -tags live -run 'TestLive' -v -count=1 -timeout 30m .
 
+  fuzz:
+    name: fuzz explain (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      # The search for FuzzExplain (fuzz_test.go). Its seeds already run in
+      # ci.yml's ordinary `go test ./...`; the search itself never gates a
+      # pull request (brief section 11.7). Measured locally on 2026-12-16 with
+      # 4 workers: 19,000 to 150,000 execs/sec, about 5.9 million execs in
+      # 120s, with no failure. On a failure the next step prints the input
+      # the fuzzer wrote; commit it under testdata/fuzz/FuzzExplain/ with the
+      # fix, so it runs as a seed in the ordinary suite from then on.
+      - name: fuzz Explain
+        run: go test -run '^$' -fuzz '^FuzzExplain$' -fuzztime 120s .
+      - name: print the failing input
+        if: failure()
+        run: |
+          for f in testdata/fuzz/FuzzExplain/*; do
+            [ -e "$f" ] || continue
+            echo "== $f"
+            cat "$f"
+          done
+
   fuzz-decode:
     name: fuzz the CLI decoder (advisory)
     runs-on: ubuntu-latest
