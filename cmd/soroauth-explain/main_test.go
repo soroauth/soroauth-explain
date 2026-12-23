@@ -434,12 +434,14 @@ func TestDecodeLengthLimitComesFirst(t *testing.T) {
 func TestCompletionSpecMatchesFlags(t *testing.T) {
 	explainFS, _ := newExplainFlagSet(&bytes.Buffer{})
 	completionsFS, _ := newCompletionsFlagSet(&bytes.Buffer{})
+	reviewFS, _ := newReviewFlagSet(&bytes.Buffer{})
 	for name, tc := range map[string]struct {
 		fs   *flag.FlagSet
 		spec []flagSpec
 	}{
 		"explain":     {explainFS, completionFlags},
 		"completions": {completionsFS, completionsFlags},
+		"review":      {reviewFS, reviewCompletionFlags},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var registered, spec []string
@@ -475,7 +477,7 @@ func TestCompletionsDispatch(t *testing.T) {
 			if code != exitOK || errOut != "" {
 				t.Fatalf("code %d, stderr %q", code, errOut)
 			}
-			for _, f := range append(append([]flagSpec{}, completionFlags...), completionsFlags...) {
+			for _, f := range append(append(append([]flagSpec{}, completionFlags...), completionsFlags...), reviewCompletionFlags...) {
 				if !strings.Contains(out, f.name) {
 					t.Errorf("script omits --%s", f.name)
 				}
@@ -560,13 +562,16 @@ func TestBashCompletionBehaviour(t *testing.T) {
 		cword int
 		want  string
 	}{
-		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict completions help"},
+		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict review completions help"},
 		{`soroauth-explain --network ""`, 2, "testnet public"},
 		{`soroauth-explain --network t`, 2, "testnet"},
 		{`soroauth-explain --entry ""`, 2, ""},
 		{`soroauth-explain --envelope ""`, 2, ""},
 		{`soroauth-explain --json ""`, 2, "--entry --envelope --network --asset --rpc --json --strict"},
 		{`soroauth-explain completions ""`, 2, "--shell"},
+		{`soroauth-explain review ""`, 2, "--preimage --payload --network --asset --json --strict"},
+		{`soroauth-explain review --network ""`, 3, "testnet public"},
+		{`soroauth-explain review --preimage ""`, 3, ""},
 		{`soroauth-explain completions --shell ""`, 3, "bash zsh fish"},
 	}
 	for _, tt := range tests {
@@ -596,6 +601,8 @@ func TestFishCompletionBehaviour(t *testing.T) {
 		{"soroauth-explain --", "--asset --entry --envelope --json --network --rpc --strict"},
 		{"soroauth-explain completions --shell ", "bash fish zsh"},
 		{"soroauth-explain completions --", "--shell"},
+		{"soroauth-explain review --", "--asset --json --network --payload --preimage --strict"},
+		{"soroauth-explain review --network ", "public testnet"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.line, func(t *testing.T) {

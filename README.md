@@ -351,6 +351,9 @@ error, never a truncated explanation.
 soroauth-explain (--entry | --envelope) <base64|->
                  [--network testnet|public|<passphrase>]
                  [--asset CODE:ISSUER] [--rpc <url>] [--json] [--strict]
+soroauth-explain review --preimage <base64|-> [--payload <hex>]
+                 [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
+                 [--json] [--strict]
 soroauth-explain completions --shell bash|zsh|fish
 ```
 

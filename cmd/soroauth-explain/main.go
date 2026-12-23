@@ -5,6 +5,9 @@
 //	soroauth-explain (--entry | --envelope) <base64|->
 //	                 [--network testnet|public|<passphrase>]
 //	                 [--asset CODE:ISSUER] [--rpc <url>] [--json] [--strict]
+//	soroauth-explain review --preimage <base64|-> [--payload <hex>]
+//	                 [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
+//	                 [--json] [--strict]
 //	soroauth-explain completions --shell bash|zsh|fish
 //
 // Results go to stdout and diagnostics to stderr, so stdout only ever carries
@@ -24,6 +27,9 @@ const usageText = `usage:
   soroauth-explain (--entry | --envelope) <base64|->
                    [--network testnet|public|<passphrase>]
                    [--asset CODE:ISSUER] [--rpc <url>] [--json] [--strict]
+  soroauth-explain review --preimage <base64|-> [--payload <hex>]
+                   [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
+                   [--json] [--strict]
   soroauth-explain completions --shell bash|zsh|fish
 
 Explains what a Soroban authorization entry authorizes, or what each
@@ -51,6 +57,14 @@ flags:
   --strict    exit 3 unless the explanation is decoded
 
 commands:
+  review      explain the preimage a soroauth-go signer is about to sign,
+              after checking it against the payload. --preimage - reads the
+              output of "soroauth payload" from stdin, so the two pipe:
+                soroauth payload --entry <b64> --valid-until <ledger> \
+                  --network testnet | soroauth-explain review --preimage - \
+                  --network testnet
+              It takes --network, --asset, --json and --strict as above, and
+              has no --rpc: it never makes a network request.
   completions print a shell completion script (--shell bash|zsh|fish)
   help        print this usage
 `
@@ -65,6 +79,8 @@ func main() {
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) > 0 {
 		switch args[0] {
+		case "review":
+			return runReview(args[1:], stdin, stdout, stderr)
 		case "completions":
 			return runCompletions(args[1:], stdout, stderr)
 		case "help", "-h", "--help":

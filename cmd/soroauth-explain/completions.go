@@ -29,6 +29,17 @@ var completionFlags = []flagSpec{
 	{name: "strict", desc: "exit 3 unless the explanation is decoded", isBool: true},
 }
 
+// reviewCompletionFlags is the completion spec for the review subcommand,
+// checked against newReviewFlagSet the same way.
+var reviewCompletionFlags = []flagSpec{
+	{name: "preimage", desc: "the signing preimage as base64 XDR, or - to read soroauth payload output from stdin"},
+	{name: "payload", desc: "the 32-byte payload to be signed, as hex"},
+	{name: "network", desc: "testnet, public, or a network passphrase", values: []string{"testnet", "public"}},
+	{name: "asset", desc: "a candidate asset as CODE:ISSUER; repeat for several"},
+	{name: "json", desc: "print the stable JSON rendering instead of text", isBool: true},
+	{name: "strict", desc: "exit 3 unless the review is decoded", isBool: true},
+}
+
 // completionsFlags is the completion spec for the completions subcommand,
 // checked against newCompletionsFlagSet the same way.
 var completionsFlags = []flagSpec{
@@ -41,6 +52,7 @@ var shells = []string{"bash", "zsh", "fish"}
 // subcommands are offered as the first word. Explain is the default command
 // and has no name of its own.
 var subcommands = []struct{ name, desc string }{
+	{"review", "explain a signing preimage after checking its payload"},
 	{"completions", "print a shell completion script"},
 	{"help", "print usage"},
 }
@@ -104,6 +116,13 @@ func bashCompletion() string {
 	b.WriteString("    COMPREPLY=( $(compgen -W \"" + flagWords(completionsFlags) + "\" -- \"$cur\") )\n")
 	b.WriteString("    return 0\n")
 	b.WriteString("  fi\n")
+	b.WriteString("  if [[ \"${COMP_WORDS[1]}\" == review ]]; then\n")
+	b.WriteString("    case \"$prev\" in\n")
+	writeBashValueCases(&b, reviewCompletionFlags, "      ")
+	b.WriteString("    esac\n")
+	b.WriteString("    COMPREPLY=( $(compgen -W \"" + flagWords(reviewCompletionFlags) + "\" -- \"$cur\") )\n")
+	b.WriteString("    return 0\n")
+	b.WriteString("  fi\n")
 	b.WriteString("  case \"$prev\" in\n")
 	writeBashValueCases(&b, completionFlags, "    ")
 	b.WriteString("  esac\n")
@@ -160,6 +179,10 @@ func zshCompletion() string {
 	b.WriteString("    _arguments" + zshSpecs(completionsFlags) + "\n")
 	b.WriteString("    return\n")
 	b.WriteString("  fi\n")
+	b.WriteString("  if (( CURRENT > 2 )) && [[ ${words[2]} == review ]]; then\n")
+	b.WriteString("    _arguments" + zshSpecs(reviewCompletionFlags) + "\n")
+	b.WriteString("    return\n")
+	b.WriteString("  fi\n")
 	var subs []string
 	for _, s := range subcommands {
 		// Inside ((...)) a space separates entries, so a description's
@@ -196,7 +219,8 @@ func fishCompletion() string {
 			b.WriteString(line + " -d " + fishQuote(f.desc) + "\n")
 		}
 	}
-	write("not __fish_seen_subcommand_from completions", completionFlags)
+	write("not __fish_seen_subcommand_from completions review", completionFlags)
+	write("__fish_seen_subcommand_from review", reviewCompletionFlags)
 	write("__fish_seen_subcommand_from completions", completionsFlags)
 	return b.String()
 }
