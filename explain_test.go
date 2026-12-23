@@ -672,3 +672,113 @@ func TestWithAssetsCopiesInput(t *testing.T) {
 		t.Fatalf("confidence %s: WithAssets kept a reference to the caller's slice", exp.Confidence)
 	}
 }
+
+// TestExplainCreateContractRefusals covers the contract-creation paths that
+// refuse rather than render: a nil union arm anywhere in the host function,
+// its preimage, its executable or its deployer address, an unknown preimage
+// type, and a constructor argument that cannot be read. Each must come back
+// as an error, never as a creation action with a field quietly missing.
+func TestExplainCreateContractRefusals(t *testing.T) {
+	deployer := accountAddress(testAccountKey)
+	wasm := xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &xdr.Hash{0x77}}
+	fromAddress := xdr.ContractIdPreimage{
+		Type:        xdr.ContractIdPreimageTypeContractIdPreimageFromAddress,
+		FromAddress: &xdr.ContractIdPreimageFromAddress{Address: deployer, Salt: xdr.Uint256{0x5a}},
+	}
+	v1 := func(pre xdr.ContractIdPreimage, exe xdr.ContractExecutable) xdr.SorobanAuthorizedInvocation {
+		return xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type:                 xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractHostFn,
+			CreateContractHostFn: &xdr.CreateContractArgs{ContractIdPreimage: pre, Executable: exe},
+		}}
+	}
+
+	tests := []struct {
+		name string
+		root xdr.SorobanAuthorizedInvocation
+		want error // nil means any error, checked for the package prefix
+	}{
+		{"nil_create_contract_host_fn", xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractHostFn}}, ErrEmptyArm},
+		{"nil_create_contract_v2_host_fn", xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractV2HostFn}}, ErrEmptyArm},
+		{"nil_from_address", v1(xdr.ContractIdPreimage{Type: xdr.ContractIdPreimageTypeContractIdPreimageFromAddress}, wasm), ErrEmptyArm},
+		{"nil_from_asset", v1(xdr.ContractIdPreimage{Type: xdr.ContractIdPreimageTypeContractIdPreimageFromAsset}, wasm), ErrEmptyArm},
+		{"nil_wasm_hash_from_address", v1(fromAddress, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm}), ErrEmptyArm},
+		{"nil_wasm_hash_from_asset", v1(xdr.ContractIdPreimage{
+			Type:      xdr.ContractIdPreimageTypeContractIdPreimageFromAsset,
+			FromAsset: func() *xdr.Asset { a := xdr.MustNewNativeAsset(); return &a }(),
+		}, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm}), ErrEmptyArm},
+		{"deployer_address_nil_arm", v1(xdr.ContractIdPreimage{
+			Type: xdr.ContractIdPreimageTypeContractIdPreimageFromAddress,
+			FromAddress: &xdr.ContractIdPreimageFromAddress{
+				Address: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount}},
+		}, wasm), nil},
+		{"unknown_function_type", xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionType(99)}}, nil},
+		{"unknown_preimage_type", v1(xdr.ContractIdPreimage{Type: xdr.ContractIdPreimageType(99)}, wasm), nil},
+		{"unreadable_constructor_arg", createInvocation(deployer, []xdr.ScVal{{Type: xdr.ScValTypeScvU64}}), ErrEmptyArm},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp, err := Explain(addressEntry(tt.root))
+			if err == nil {
+				t.Fatalf("Explain succeeded with %+v; want an error", exp)
+			}
+			if tt.want != nil && !errors.Is(err, tt.want) {
+				t.Fatalf("err = %v, want %v", err, tt.want)
+			}
+			if !strings.HasPrefix(err.Error(), "explain: ") {
+				t.Fatalf("error %q is not wrapped with the package prefix", err)
+			}
+		})
+	}
+}
+
+// TestExplainDeployFromAsset covers the asset-preimage creation forms beyond
+// the plain native SAC deployment: only the stellar_asset executable is
+// described as deploying the asset's own contract, and an asset code that
+// cannot be printed safely is shown as unrenderable and opaque, never echoed.
+func TestExplainDeployFromAsset(t *testing.T) {
+	escaped := xdr.Asset{Type: xdr.AssetTypeAssetTypeCreditAlphanum4, AlphaNum4: &xdr.AlphaNum4{
+		AssetCode: xdr.AssetCode4{'U', 0x1b, 'D', 'C'}, Issuer: xdr.MustAddress(usdcIssuerGA5Z)}}
+	usdc := xdr.MustNewCreditAsset("USDC", usdcIssuerGA5Z)
+	wasm := xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &xdr.Hash{0x77}}
+	withExecutable := func(a xdr.Asset, exe xdr.ContractExecutable) xdr.SorobanAuthorizedInvocation {
+		inv := deploySACInvocation(a)
+		inv.Function.CreateContractHostFn.Executable = exe
+		return inv
+	}
+
+	tests := []struct {
+		name        string
+		root        xdr.SorobanAuthorizedInvocation
+		want        Confidence
+		wantSummary string
+	}{
+		{"issued_sac", deploySACInvocation(usdc), ConfidenceDecoded,
+			"Deploy the Stellar Asset Contract for USDC:" + usdcIssuerGA5Z + " (stellar_asset)"},
+		{"asset_preimage_with_wasm", withExecutable(usdc, wasm), ConfidenceDecoded,
+			"Create a contract from asset USDC:" + usdcIssuerGA5Z + ", running wasm 77" + strings.Repeat("00", 31)},
+		{"asset_preimage_with_external_ref", withExecutable(usdc,
+			xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableExternalRef,
+				ExternalRef: &xdr.ContractExecutableExternalRef{ExecutableOwner: accountAddress(otherKey), Tag: "t"}}), ConfidenceOpaque,
+			"Create a contract from asset USDC:" + usdcIssuerGA5Z + ", running external_ref"},
+		{"unrenderable_asset_code", deploySACInvocation(escaped), ConfidenceOpaque,
+			"Deploy the Stellar Asset Contract for unrenderable asset (stellar_asset)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			exp := explainChecked(t, addressEntry(tt.root))
+			a := exp.Actions[0]
+			if exp.Confidence != tt.want || a.Kind != ActionCreateContract {
+				t.Fatalf("got %s %s, want %s create_contract; %+v", exp.Confidence, a.Kind, tt.want, exp)
+			}
+			if a.Summary != tt.wantSummary {
+				t.Fatalf("summary = %q\nwant      %q", a.Summary, tt.wantSummary)
+			}
+			if strings.ContainsRune(a.Summary, 0x1b) {
+				t.Fatalf("summary carries a control byte: %q", a.Summary)
+			}
+		})
+	}
+}
