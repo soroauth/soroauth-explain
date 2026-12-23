@@ -13,7 +13,7 @@ import (
 // the SHA-256 of a HashIdPreimage of type ENVELOPE_TYPE_CONTRACT_ID carrying
 // the network ID and a CONTRACT_ID_PREIMAGE_FROM_ASSET preimage. This wraps
 // the SDK's own implementation, xdr.Asset.ContractID in go-stellar-sdk
-// v0.7.3 xdr/asset.go:467, rather than re-deriving it. The derivation is
+// v0.9.0 xdr/asset.go:467, rather than re-deriving it. The derivation is
 // checked against Stellar Asset Contract instances fetched from testnet and
 // public network RPC and recorded in testdata/sac.
 //
@@ -43,7 +43,7 @@ func SACContractID(asset xdr.Asset, networkPassphrase string) (string, error) {
 
 // checkAssetArm rejects an asset whose discriminant names an arm that is nil.
 // The SDK's encoder dereferences the arm without checking and panics
-// (go-stellar-sdk v0.7.3 xdr/xdr_generated.go:2488, Asset.EncodeTo), so this
+// (go-stellar-sdk v0.9.0 xdr/xdr_generated.go:2488, Asset.EncodeTo), so this
 // must run before xdr.Asset.ContractID.
 func checkAssetArm(a xdr.Asset) error {
 	switch a.Type {
@@ -74,7 +74,7 @@ func checkAssetArm(a xdr.Asset) error {
 // of those can be forged by a contract that is not the asset.
 //
 // The label is the SDK's canonical asset form (xdr.Asset.StringCanonical,
-// go-stellar-sdk v0.7.3 xdr/asset.go:261): "native" for the native asset and
+// go-stellar-sdk v0.9.0 xdr/asset.go:261): "native" for the native asset and
 // CODE:ISSUER for an issued asset. The issuer is always included. An asset
 // code alone does not identify an asset: anyone can issue "USDC", and its
 // Stellar Asset Contract derives correctly for its own issuer. On the public

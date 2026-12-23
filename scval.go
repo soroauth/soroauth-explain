@@ -361,6 +361,8 @@ func addressTypeName(t xdr.ScAddressType) string {
 		return "claimable_balance"
 	case xdr.ScAddressTypeScAddressTypeLiquidityPool:
 		return "liquidity_pool"
+	case xdr.ScAddressTypeScAddressTypeMuxedContract:
+		return "muxed_contract"
 	}
 	return fmt.Sprintf("unknown(%d)", int32(t))
 }

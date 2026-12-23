@@ -6,7 +6,7 @@ toolchain go1.25.4
 
 require (
 	github.com/soroauth/soroauth-go v0.1.0
-	github.com/stellar/go-stellar-sdk v0.7.3
+	github.com/stellar/go-stellar-sdk v0.9.0
 	github.com/stellar/go-xdr v0.0.0-20260806060815-dc590f17552a
 )
 

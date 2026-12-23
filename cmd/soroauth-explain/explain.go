@@ -126,7 +126,7 @@ func decodeEnvelope(encoded string) (xdr.TransactionEnvelope, error) {
 // The length is checked first, before any base64 or XDR work, because
 // SafeUnmarshalBase64WithOptions overwrites MaxInputLen with the decoded
 // length of whatever it is handed and so can never refuse long input itself
-// (go-stellar-sdk v0.7.3 xdr/main.go:68-69; the same ordering argument is
+// (go-stellar-sdk v0.9.0 xdr/main.go:68-69; the same ordering argument is
 // made in soroauth-go main decode.go:66-68).
 func decodeLimited(what, encoded string, v any) error {
 	if encoded == "" {
@@ -147,7 +147,7 @@ func decodeLimited(what, encoded string, v any) error {
 }
 
 // networkPassphrase resolves --network. The names are the SDK's constants
-// (go-stellar-sdk v0.7.3 network/main.go:16,18); anything else is taken as a
+// (go-stellar-sdk v0.9.0 network/main.go:16,18); anything else is taken as a
 // passphrase verbatim. Empty means no network, and so no asset labels.
 func networkPassphrase(name string) string {
 	switch name {
@@ -172,7 +172,7 @@ func networkPassphrase(name string) string {
 // status do not change.
 //
 // "Shaped like a passphrase" means it contains " ; ", which every passphrase
-// the SDK defines does (go-stellar-sdk v0.7.3 network/main.go:16,18,20). The
+// the SDK defines does (go-stellar-sdk v0.9.0 network/main.go:16,18,20). The
 // check only decides whether to print a note, never what is labelled.
 func networkNote(name string) string {
 	if name == "" || name == "testnet" || name == "public" || strings.Contains(name, " ; ") {

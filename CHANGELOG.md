@@ -47,6 +47,9 @@ a breaking change and is listed here as one.
 
 ### Fixed
 
+- An address of type `muxed_contract` (ScAddressType 5, which testnet now carries) made the whole input
+  fail to decode, because SDK v0.7.3 did not define it. With v0.9.0 it decodes, and such an address renders
+  `opaque` as `address(muxed_contract)`, like every other address type soroauth-go cannot format.
 - `Explain` panicked on an account address whose `AccountId` has a nil ed25519 key, in the credentials,
   a delegate, a called contract or a deployer, and `spec.Contracts` (and so `spec.RPC.Fetch`) panicked on
   one in the call tree. Each is now refused with `ErrEmptyArm`, or skipped by `spec.Contracts`; as an
@@ -60,6 +63,14 @@ a breaking change and is listed here as one.
   spec: its code hashes to the wasm hash in the instance the same response supplied. The entry must now
   carry the requested contract, key and durability, or the fetch fails with the new `spec.ErrWrongEntry`
   and the call is explained as it would be without a spec.
+
+### Dependencies
+
+- `github.com/stellar/go-stellar-sdk` v0.7.3 to v0.9.0 (issue #39). Under minimal version selection
+  soroauth-go v0.1.0's `Inspect` and `FormatAddress` run against it too. `github.com/stellar/go-xdr` stays at
+  the version v0.9.0 itself requires, so the Go floor stays 1.25. `xdr/asset.go`, which holds
+  `Asset.ContractID` behind the impostor guard, is byte-identical between the two versions, and no
+  committed snapshot changed. `go list -deps` shows no new package in the build.
 
 ## [0.2.0] - 2026-11-02
 

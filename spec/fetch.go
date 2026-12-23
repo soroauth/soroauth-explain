@@ -170,7 +170,7 @@ func Contracts(entry xdr.SorobanAuthorizationEntry) []string {
 // sameContractDataKey reports whether a contract data entry is the one a
 // ledger key names: same contract, same key and same durability. It compares
 // XDR encodings rather than calling ScAddress.Equals, which panics on a
-// malformed address (go-stellar-sdk v0.7.3 xdr/scval.go:148 calls
+// malformed address (go-stellar-sdk v0.9.0 xdr/scval.go:155 calls
 // MustContractId and friends), because the entry came from the network.
 func sameContractDataKey(cd xdr.ContractDataEntry, key xdr.LedgerKeyContractData) bool {
 	got, err := xdr.MarshalBase64(xdr.LedgerKeyContractData{Contract: cd.Contract, Key: cd.Key, Durability: cd.Durability})
