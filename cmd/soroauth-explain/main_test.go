@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	explain "github.com/soroauth/soroauth-explain"
 	"github.com/soroauth/soroauth-explain/internal/snapshot"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/network"
@@ -72,6 +73,9 @@ func TestCLIMatchesSnapshots(t *testing.T) {
 				t.Fatal(err)
 			}
 			base := []string{"--entry", e.EntryXDR, "--network", e.NetworkPassphrase}
+			if e.EnvelopeXDR != "" {
+				base = []string{"--envelope", e.EnvelopeXDR, "--network", e.NetworkPassphrase}
+			}
 			// An entry with recorded specs is explained through the real
 			// --rpc path, against a local RPC serving exactly those specs.
 			if len(e.Specs) > 0 {
@@ -252,6 +256,62 @@ func TestCLINetworkNames(t *testing.T) {
 		if got := strings.Contains(out, "asset    = native"); got != wantLabel {
 			t.Errorf("--network %q: labelled %v, want %v", flagValue, got, wantLabel)
 		}
+	}
+}
+
+// TestCLINetworkNote checks that a --network value that is neither a known
+// name nor shaped like a passphrase gets a note on stderr, and that the note
+// changes nothing else: stdout carries only the rendering, the exit status is
+// the same, and no value earns a label it would not have earned without it.
+func TestCLINetworkNote(t *testing.T) {
+	e := loadEntry(t, "built_native_sac_transfer")
+	tests := []struct {
+		name      string
+		args      []string
+		wantNote  bool
+		wantHint  string // "" for no "did you mean"
+		wantCode  int
+		wantLabel bool
+	}{
+		{name: "testnet", args: []string{"--network", "testnet"}, wantLabel: true},
+		{name: "testnet json", args: []string{"--network", "testnet", "--json"}, wantLabel: true},
+		{name: "public", args: []string{"--network", "public"}},
+		{name: "no network", args: nil},
+		{name: "sdk test passphrase", args: []string{"--network", network.TestNetworkPassphrase}, wantLabel: true},
+		{name: "sdk future passphrase", args: []string{"--network", network.FutureNetworkPassphrase}},
+		{name: "private passphrase", args: []string{"--network", "Standalone Network ; February 2017"}},
+		{name: "misspelled", args: []string{"--network", "tesnet"}, wantNote: true},
+		{name: "unknown name", args: []string{"--network", "mainnet"}, wantNote: true},
+		{name: "wrong case", args: []string{"--network", "Testnet"}, wantNote: true, wantHint: "did you mean testnet?"},
+		{name: "wrong case public", args: []string{"--network", "PUBLIC"}, wantNote: true, wantHint: "did you mean public?"},
+		{name: "padded", args: []string{"--network", " testnet "}, wantNote: true, wantHint: "did you mean testnet?"},
+		{name: "misspelled strict", args: []string{"--network", "tesnet", "--strict"}, wantNote: true, wantCode: exitNotDecoded},
+		{name: "misspelled json", args: []string{"--network", "tesnet", "--json"}, wantNote: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"--entry", e.EntryXDR}, tt.args...)
+			stdout, stderr, code := runCLI(t, "", args...)
+			if code != tt.wantCode {
+				t.Fatalf("exit %d, want %d; stderr: %s", code, tt.wantCode, stderr)
+			}
+			if got := strings.Contains(stderr, "is not testnet or public"); got != tt.wantNote {
+				t.Errorf("note on stderr = %v, want %v; stderr: %q", got, tt.wantNote, stderr)
+			}
+			if tt.wantHint != "" && !strings.Contains(stderr, tt.wantHint) {
+				t.Errorf("stderr lacks %q: %q", tt.wantHint, stderr)
+			}
+			if tt.wantHint == "" && strings.Contains(stderr, "did you mean") {
+				t.Errorf("unexpected hint: %q", stderr)
+			}
+			if strings.Contains(stdout, "soroauth-explain:") || strings.Contains(stdout, "is not testnet or public") {
+				t.Errorf("diagnostic leaked onto stdout: %q", stdout)
+			}
+			labelled := strings.Contains(stdout, "asset    = native") || strings.Contains(stdout, `"value": "native"`)
+			if labelled != tt.wantLabel {
+				t.Errorf("labelled %v, want %v", labelled, tt.wantLabel)
+			}
+		})
 	}
 }
 
@@ -500,11 +560,12 @@ func TestBashCompletionBehaviour(t *testing.T) {
 		cword int
 		want  string
 	}{
-		{`soroauth-explain ""`, 1, "--entry --network --asset --rpc --json --strict completions help"},
+		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict completions help"},
 		{`soroauth-explain --network ""`, 2, "testnet public"},
 		{`soroauth-explain --network t`, 2, "testnet"},
 		{`soroauth-explain --entry ""`, 2, ""},
-		{`soroauth-explain --json ""`, 2, "--entry --network --asset --rpc --json --strict"},
+		{`soroauth-explain --envelope ""`, 2, ""},
+		{`soroauth-explain --json ""`, 2, "--entry --envelope --network --asset --rpc --json --strict"},
 		{`soroauth-explain completions ""`, 2, "--shell"},
 		{`soroauth-explain completions --shell ""`, 3, "bash zsh fish"},
 	}
@@ -532,7 +593,7 @@ func TestFishCompletionBehaviour(t *testing.T) {
 		want string
 	}{
 		{"soroauth-explain --network ", "public testnet"},
-		{"soroauth-explain --", "--asset --entry --json --network --rpc --strict"},
+		{"soroauth-explain --", "--asset --entry --envelope --json --network --rpc --strict"},
 		{"soroauth-explain completions --shell ", "bash fish zsh"},
 		{"soroauth-explain completions --", "--shell"},
 	}
@@ -600,6 +661,10 @@ func wasmWithSpec(section []byte) []byte {
 	return append(append([]byte("\x00asm\x01\x00\x00\x00\x00"), leb(len(body))...), body...)
 }
 
+// noSpec, as a contract's spec in newFakeRPC, serves that contract a valid
+// wasm module with no contractspecv0 section at all.
+const noSpec = ""
+
 func newFakeRPC(t testing.TB, specs map[string]string) *fakeRPC {
 	t.Helper()
 	f := &fakeRPC{entries: map[string]string{}}
@@ -620,6 +685,9 @@ func newFakeRPC(t testing.TB, specs map[string]string) *fakeRPC {
 			t.Fatal(err)
 		}
 		wasm := wasmWithSpec(section)
+		if b64 == noSpec {
+			wasm = []byte("\x00asm\x01\x00\x00\x00")
+		}
 		hash := xdr.Hash(sha256.Sum256(wasm))
 		addr, err := soroauth.ParseAddress(c)
 		if err != nil {
@@ -705,8 +773,33 @@ func TestCLIRPC(t *testing.T) {
 		srv := httptest.NewServer(f)
 		defer srv.Close()
 		out, errOut, code := runCLI(t, "", "--entry", e.EntryXDR, "--network", "testnet", "--rpc", srv.URL)
-		if code != exitOK || out != string(offline["txt"]) || !strings.Contains(errOut, "--rpc: no spec for") {
+		if code != exitOK || out != string(offline["txt"]) || !strings.Contains(errOut, "--rpc: no spec for") ||
+			strings.Contains(errOut, "publishes no contract spec") {
 			t.Fatalf("code %d, stderr %q\n%s", code, errOut, out)
+		}
+	})
+	// A contract whose code is fetched but declares no interface is reported
+	// apart from a failed fetch (backlog item 43), and renders as offline.
+	t.Run("no_spec_is_reported_distinctly", func(t *testing.T) {
+		specs := map[string]string{}
+		for c := range e.Specs {
+			specs[c] = noSpec
+		}
+		f := newFakeRPC(t, specs)
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		out, errOut, code := runCLI(t, "", "--entry", e.EntryXDR, "--network", "testnet", "--rpc", srv.URL)
+		if code != exitOK || out != string(offline["txt"]) || f.requests == 0 {
+			t.Fatalf("code %d, requests %d, stderr %q\n%s", code, f.requests, errOut, out)
+		}
+		for c := range specs {
+			want := "soroauth-explain: --rpc: " + c + " publishes no contract spec; its arguments stay unnamed\n"
+			if !strings.Contains(errOut, want) {
+				t.Errorf("stderr lacks %q:\n%s", want, errOut)
+			}
+		}
+		if strings.Contains(errOut, "no spec for") {
+			t.Errorf("a spec-less contract was reported as a failed fetch:\n%s", errOut)
 		}
 	})
 	t.Run("unreachable_degrades", func(t *testing.T) {
@@ -734,4 +827,195 @@ func TestCLIRPC(t *testing.T) {
 			}
 		}
 	})
+}
+
+// envelopeWithAuth wraps one invocation and its entries in a v1 envelope.
+func envelopeWithAuth(t testing.TB, fn xdr.InvokeContractArgs, auth ...xdr.SorobanAuthorizationEntry) string {
+	t.Helper()
+	k := xdr.Uint256{9}
+	env := xdr.TransactionEnvelope{Type: xdr.EnvelopeTypeEnvelopeTypeTx, V1: &xdr.TransactionV1Envelope{Tx: xdr.Transaction{
+		SourceAccount: xdr.MuxedAccount{Type: xdr.CryptoKeyTypeKeyTypeEd25519, Ed25519: &k},
+		Fee:           100,
+		SeqNum:        1,
+		Memo:          xdr.Memo{Type: xdr.MemoTypeMemoNone},
+		Cond:          xdr.Preconditions{Type: xdr.PreconditionTypePrecondNone},
+		Operations: []xdr.Operation{{Body: xdr.OperationBody{
+			Type: xdr.OperationTypeInvokeHostFunction,
+			InvokeHostFunctionOp: &xdr.InvokeHostFunctionOp{
+				HostFunction: xdr.HostFunction{Type: xdr.HostFunctionTypeHostFunctionTypeInvokeContract, InvokeContract: &fn},
+				Auth:         auth,
+			},
+		}}},
+	}}}
+	b64, err := xdr.MarshalBase64(env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b64
+}
+
+// TestCLIEnvelope covers --envelope: exactly one input flag, stdin and the
+// trimming rule, --strict on the envelope's floor, and this tool's decode
+// limits applied to an envelope as to an entry.
+func TestCLIEnvelope(t *testing.T) {
+	withAsset := loadEntry(t, "envelope_testnet_fee_bump_transfer_with_asset")
+	want, err := snapshot.Read(snapshotsDir, withAsset.Name, "txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	asset := withAsset.Assets[0]
+	entry := loadEntry(t, "built_unknown_function")
+
+	t.Run("exactly_one_input", func(t *testing.T) {
+		out, errOut, code := runCLI(t, "", "--entry", entry.EntryXDR, "--envelope", withAsset.EnvelopeXDR)
+		if code != exitUsage || out != "" || !strings.Contains(errOut, "exactly one of --entry and --envelope") {
+			t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+		}
+	})
+	t.Run("stdin", func(t *testing.T) {
+		out, errOut, code := runCLI(t, withAsset.EnvelopeXDR+"\r\n", "--envelope", "-", "--network", "testnet", "--asset", asset)
+		if code != exitOK || out != string(want) {
+			t.Fatalf("code %d, stderr %q\n%s", code, errOut, out)
+		}
+	})
+	t.Run("strict", func(t *testing.T) {
+		if !strings.HasPrefix(string(want), "Transaction envelope [decoded]") {
+			t.Fatalf("the case is not decoded with its asset:\n%s", want)
+		}
+		if _, _, code := runCLI(t, "", "--envelope", withAsset.EnvelopeXDR, "--network", "testnet", "--asset", asset, "--strict"); code != exitOK {
+			t.Fatalf("decoded envelope under --strict: code %d", code)
+		}
+		out, errOut, code := runCLI(t, "", "--envelope", withAsset.EnvelopeXDR, "--network", "testnet", "--strict")
+		if code != exitNotDecoded || !strings.Contains(errOut, "not decoded") || !strings.Contains(out, "Not determined:") {
+			t.Fatalf("without the asset under --strict: code %d, stderr %q", code, errOut)
+		}
+	})
+	t.Run("an_entry_is_not_an_envelope", func(t *testing.T) {
+		out, errOut, code := runCLI(t, "", "--envelope", entry.EntryXDR)
+		if code != exitError || out != "" || !strings.Contains(errOut, "decode envelope") {
+			t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+		}
+	})
+	t.Run("length_limit", func(t *testing.T) {
+		_, err := decodeEnvelope(strings.Repeat("!", base64.StdEncoding.EncodedLen(maxDecodeBytes)+1))
+		if !errors.Is(err, errDecodeLimit) {
+			t.Fatalf("err = %v, want errDecodeLimit", err)
+		}
+	})
+	t.Run("depth_limit", func(t *testing.T) {
+		id := xdr.ContractId{1}
+		fn := xdr.InvokeContractArgs{
+			ContractAddress: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &id},
+			FunctionName:    "f",
+			Args:            []xdr.ScVal{nestedVec(maxDecodeDepth)},
+		}
+		b64 := envelopeWithAuth(t, fn)
+		var env xdr.TransactionEnvelope
+		if err := xdr.SafeUnmarshalBase64(b64, &env); err != nil {
+			t.Fatalf("SDK default refused it: %v", err)
+		}
+		_, errOut, code := runCLI(t, "", "--envelope", b64)
+		if code != exitError || !strings.Contains(errOut, "nesting exceeds the 64-level limit") {
+			t.Fatalf("code %d, stderr %q", code, errOut)
+		}
+	})
+}
+
+// TestCLIEnvelopeRPC: --rpc looks up the contracts an envelope invokes
+// directly and through its entries, and stays offline without the flag.
+func TestCLIEnvelopeRPC(t *testing.T) {
+	e := loadEntry(t, "spec_set_price")
+	var entry xdr.SorobanAuthorizationEntry
+	if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
+		t.Fatal(err)
+	}
+	b64 := envelopeWithAuth(t, *entry.RootInvocation.Function.ContractFn, entry)
+
+	f := newFakeRPC(t, e.Specs)
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	out, _, code := runCLI(t, "", "--envelope", b64, "--network", "testnet")
+	if code != exitOK || f.requests != 0 || strings.Contains(out, "named by the spec") {
+		t.Fatalf("offline: code %d, requests %d", code, f.requests)
+	}
+	out, errOut, code := runCLI(t, "", "--envelope", b64, "--network", "testnet", "--rpc", srv.URL, "--strict")
+	if code != exitNotDecoded || f.requests == 0 || errOut == "" {
+		t.Fatalf("with --rpc: code %d, requests %d, stderr %q", code, f.requests, errOut)
+	}
+	// The invocation and the entry are both named.
+	if n := strings.Count(out, "named by the spec the contract publishes"); n != 2 {
+		t.Fatalf("named %d calls, want 2\n%s", n, out)
+	}
+	if got := envelopeContracts(xdr.TransactionEnvelope{}); len(got) != 0 {
+		t.Fatalf("empty envelope lists %v", got)
+	}
+}
+
+// failingReader is stdin that cannot be read.
+type failingReader struct{}
+
+func (failingReader) Read([]byte) (int, error) { return 0, errors.New("device unplugged") }
+
+// TestCLIFailurePaths: every way the explain command can fail after its
+// flags parse exits non-zero with nothing on stdout, so a caller piping
+// stdout into a parser never reads a partial result (SECURITY.md).
+func TestCLIFailurePaths(t *testing.T) {
+	t.Run("stdin_read_error", func(t *testing.T) {
+		var out, errOut bytes.Buffer
+		code := run([]string{"--entry", "-"}, failingReader{}, &out, &errOut)
+		if code != exitError || out.Len() != 0 || !strings.Contains(errOut.String(), "read stdin: device unplugged") {
+			t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
+		}
+	})
+
+	// The decoder's depth limit bites before Explain's, so a deep entry never
+	// reaches Explain. A wide one does: it decodes well under the size limit,
+	// then has more nodes than explain.DefaultMaxNodes, and that refusal must
+	// not reach stdout.
+	args := make([]xdr.ScVal, explain.DefaultMaxNodes)
+	for i := range args {
+		u := xdr.Uint32(i)
+		args[i] = xdr.ScVal{Type: xdr.ScValTypeScvU32, U32: &u}
+	}
+	id := xdr.ContractId{1}
+	wide, err := xdr.MarshalBase64(xdr.SorobanAuthorizationEntry{
+		Credentials: xdr.SorobanCredentials{Type: xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount},
+		RootInvocation: xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
+			ContractFn: &xdr.InvokeContractArgs{
+				ContractAddress: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &id},
+				FunctionName:    "f",
+				Args:            args,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := decodeEntry(wide); err != nil {
+		t.Fatalf("the case must decode to reach Explain: %v", err)
+	}
+	for name, format := range map[string][]string{"text": nil, "json": {"--json"}, "strict": {"--strict"}} {
+		t.Run("explain_refuses_"+name, func(t *testing.T) {
+			out, errOut, code := runCLI(t, "", append([]string{"--entry", wide}, format...)...)
+			if code != exitError || out != "" || !strings.Contains(errOut, explain.ErrNodeLimit.Error()) {
+				t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+	}
+}
+
+// TestCLIHelpAfterFlags: -h or --help anywhere on the explain command line
+// prints the usage and exits 0 without explaining anything, even when an
+// entry is also given.
+func TestCLIHelpAfterFlags(t *testing.T) {
+	e := loadEntry(t, "built_native_sac_transfer")
+	for _, h := range []string{"-h", "--help"} {
+		t.Run(h, func(t *testing.T) {
+			out, errOut, code := runCLI(t, "", "--json", "--entry", e.EntryXDR, h)
+			if code != exitOK || out != "" || !strings.Contains(errOut, "--entry") {
+				t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+	}
 }

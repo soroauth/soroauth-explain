@@ -90,7 +90,8 @@ func codeEntry(hash xdr.Hash, code []byte) xdr.LedgerEntryData {
 
 // world serves: a wasm contract running the recorded oracle code, a Stellar
 // Asset Contract, a contract whose code entry does not hash to its instance's
-// hash, and a contract with no instance at all.
+// hash, a contract with no instance at all, and a wasm contract with no spec
+// section.
 func world(t *testing.T) (*fakeRPC, map[string]string) {
 	t.Helper()
 	f := &fakeRPC{entries: map[string]xdr.LedgerEntryData{}, raw: map[string]string{}}
@@ -111,6 +112,14 @@ func world(t *testing.T) (*fakeRPC, map[string]string) {
 
 	missing, _ := contractAddr(t, 4)
 
+	// A wasm contract whose code is a valid module with no contractspecv0
+	// section: fetched and hash-checked, but publishing no interface.
+	bare := []byte("\x00asm\x01\x00\x00\x00")
+	bareHash := xdr.Hash(sha256.Sum256(bare))
+	nospec, nospecAddr := contractAddr(t, 7)
+	f.put(t, instanceKey(nospecAddr), instance(nospecAddr, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &bareHash}))
+	f.put(t, xdr.LedgerKey{Type: xdr.LedgerEntryTypeContractCode, ContractCode: &xdr.LedgerKeyContractCode{Hash: bareHash}}, codeEntry(bareHash, bare))
+
 	rpcErr, rpcErrAddr := contractAddr(t, 5)
 	k, _ := xdr.MarshalBase64(instanceKey(rpcErrAddr))
 	f.raw[k] = `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"boom"}}`
@@ -119,7 +128,7 @@ func world(t *testing.T) (*fakeRPC, map[string]string) {
 	k, _ = xdr.MarshalBase64(instanceKey(hugeAddr))
 	f.raw[k] = `{"pad":"` + strings.Repeat("x", maxResponseBytes) + `"}`
 
-	return f, map[string]string{"oracle": oracle, "sac": sac, "tampered": tampered, "missing": missing, "rpc_error": rpcErr, "huge": huge}
+	return f, map[string]string{"oracle": oracle, "sac": sac, "tampered": tampered, "missing": missing, "rpc_error": rpcErr, "huge": huge, "nospec": nospec}
 }
 
 func TestRPCSpec(t *testing.T) {
@@ -143,6 +152,7 @@ func TestRPCSpec(t *testing.T) {
 		is       error
 	}{
 		"sac":       {c["sac"], "does not run wasm", ErrNotWasm},
+		"nospec":    {c["nospec"], "no contract spec section", ErrNoSpec},
 		"tampered":  {c["tampered"], "does not hash to the instance's wasm hash", nil},
 		"missing":   {c["missing"], "returned 0 entries", nil},
 		"rpc_error": {c["rpc_error"], "rpc error: boom", nil},
@@ -180,9 +190,9 @@ func call(addr xdr.ScAddress, fn string, subs ...xdr.SorobanAuthorizedInvocation
 	}
 }
 
-// TestFetchDegrades: one entry calling a readable contract, a SAC and an
-// unreachable one yields the one spec and a reason for each other, and
-// never an overall error.
+// TestFetchDegrades: one entry calling a readable contract, a SAC, an
+// unreachable one and a spec-less one yields the one spec and a reason for
+// each other, and never an overall error.
 func TestFetchDegrades(t *testing.T) {
 	f, c := world(t)
 	srv := httptest.NewServer(f)
@@ -196,16 +206,20 @@ func TestFetchDegrades(t *testing.T) {
 		return xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &id}
 	}
 	entry := xdr.SorobanAuthorizationEntry{RootInvocation: call(addr(c["oracle"]), "set_price",
-		call(addr(c["sac"]), "transfer"), call(addr(c["missing"]), "f"), call(addr(c["oracle"]), "get_price"))}
+		call(addr(c["sac"]), "transfer"), call(addr(c["missing"]), "f"), call(addr(c["oracle"]), "get_price"),
+		call(addr(c["nospec"]), "g"))}
 
-	if got := Contracts(entry); strings.Join(got, ",") != strings.Join([]string{c["oracle"], c["sac"], c["missing"]}, ",") {
+	if got := Contracts(entry); strings.Join(got, ",") != strings.Join([]string{c["oracle"], c["sac"], c["missing"], c["nospec"]}, ",") {
 		t.Fatalf("Contracts = %v", got)
 	}
 	specs, errs := RPC{URL: srv.URL}.Fetch(context.Background(), entry)
 	if len(specs) != 1 || specs[c["oracle"]].Len() != 10 {
 		t.Fatalf("specs = %v", specs)
 	}
-	if len(errs) != 2 || !errors.Is(errs[c["sac"]], ErrNotWasm) || errs[c["missing"]] == nil {
+	// Each reason is told apart with errors.Is: a SAC runs no wasm, a
+	// spec-less module publishes no spec, and a missing contract is neither.
+	if len(errs) != 3 || !errors.Is(errs[c["sac"]], ErrNotWasm) || !errors.Is(errs[c["nospec"]], ErrNoSpec) ||
+		errs[c["missing"]] == nil || errors.Is(errs[c["missing"]], ErrNoSpec) || errors.Is(errs[c["missing"]], ErrNotWasm) {
 		t.Fatalf("errs = %v", errs)
 	}
 }
@@ -220,5 +234,19 @@ func TestContractsBounded(t *testing.T) {
 	got := Contracts(xdr.SorobanAuthorizationEntry{RootInvocation: call(root, "f", subs...)})
 	if len(got) != maxContracts {
 		t.Fatalf("%d contracts, want the bound %d", len(got), maxContracts)
+	}
+}
+
+// TestContractsSkipsEmptyAddresses: an address with its payload missing names
+// no contract, and Contracts skips it rather than handing it to
+// soroauth.FormatAddress, which panics on an account address with no key
+// (see internal/scaddr).
+func TestContractsSkipsEmptyAddresses(t *testing.T) {
+	want, real := contractAddr(t, 1)
+	noKey := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeAccount, AccountId: &xdr.AccountId{Type: xdr.PublicKeyTypePublicKeyTypeEd25519}}
+	noID := xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract}
+	got := Contracts(xdr.SorobanAuthorizationEntry{RootInvocation: call(noKey, "f", call(noID, "g"), call(real, "h"))})
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("Contracts = %v, want [%s]", got, want)
 	}
 }
