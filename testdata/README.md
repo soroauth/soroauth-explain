@@ -7,7 +7,7 @@ Inputs are copied from soroauth-go's golden vectors at the version `go.mod` pins
 `cmd/gensnapshots`, or taken from a recorded live run; the source column says which.
 `refused` means `Explain` returned an error, which the snapshot records.
 
-35 cases.
+42 cases.
 
 | Case | Confidence | Network | Candidate assets | Source |
 |---|---|---|---|---|
@@ -30,6 +30,13 @@ Inputs are copied from soroauth-go's golden vectors at the version `go.mod` pins
 | `delegates_unsorted_with_nested.pre_wrap` | opaque | testnet | none | github.com/soroauth/soroauth-go@v0.1.0 testdata/vectors/delegates_unsorted_with_nested.json pre_wrap_entry_xdr |
 | `delegates_unsorted_with_nested.signed` | opaque | testnet | none | github.com/soroauth/soroauth-go@v0.1.0 testdata/vectors/delegates_unsorted_with_nested.json signed_entry_xdr |
 | `delegates_unsorted_with_nested.unsigned` | opaque | testnet | none | github.com/soroauth/soroauth-go@v0.1.0 testdata/vectors/delegates_unsorted_with_nested.json unsigned_entry_xdr |
+| `envelope_public_fee_bump_transfer_with_asset` | decoded | public | `USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` | public tx d118280cea8b794f0558e078b0485d8a63c81b9b9262da4d74781418fcb90d71 at ledger 65257337, fetched 2026-11-02, from testdata/live/envelopes.json; candidate assets are the transaction's own SAC event topics |
+| `envelope_testnet_create_contract` | decoded | testnet | none | testnet tx c839b160d008b8500626e012a8c54bf6766a77124ce8bf3a1462948eb22ddb7a at ledger 5511356, fetched 2026-11-02, from testdata/live/envelopes.json |
+| `envelope_testnet_create_contract_v2` | decoded | testnet | none | testnet tx 2fc3446fd4ee8327b24ee95ea8caf9fbc13cbb76b7e6657bb211279b14d4ce05 at ledger 5511402, fetched 2026-11-02, from testdata/live/envelopes.json |
+| `envelope_testnet_fee_bump_transfer_with_asset` | decoded | testnet | `USDC:GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` | testnet tx d0cfc979388c97a24be8d96be693b63c741be5a84eae7a480d4854bc7d4b185b at ledger 5511593, fetched 2026-11-02, from testdata/live/envelopes.json; candidate assets are the transaction's own SAC event topics |
+| `envelope_testnet_fee_bump_transfer_without_asset` | partial | testnet | none | testnet tx d0cfc979388c97a24be8d96be693b63c741be5a84eae7a480d4854bc7d4b185b at ledger 5511593, fetched 2026-11-02, from testdata/live/envelopes.json |
+| `envelope_testnet_two_address_entries` | opaque | testnet | none | testnet tx 639c9a8e53b7434ea31969dd91da0429fdc11ed849ccbced5ef177167da37c5f at ledger 5511378, fetched 2026-11-02, from testdata/live/envelopes.json |
+| `envelope_testnet_upload_wasm` | decoded | testnet | none | testnet tx 7a3331dd3ff3cd32958fdb12454e1c79ed3b251c5eb40a3baf4b1f1046350c82 at ledger 5511361, fetched 2026-11-02, from testdata/live/envelopes.json |
 | `legacy_negative_nonce.signed` | opaque | testnet | none | github.com/soroauth/soroauth-go@v0.1.0 testdata/vectors/legacy_negative_nonce.json signed_entry_xdr |
 | `legacy_negative_nonce.unsigned` | opaque | testnet | none | github.com/soroauth/soroauth-go@v0.1.0 testdata/vectors/legacy_negative_nonce.json unsigned_entry_xdr |
 | `legacy_single_public.signed` | opaque | public | none | github.com/soroauth/soroauth-go@v0.1.0 testdata/vectors/legacy_single_public.json signed_entry_xdr |
