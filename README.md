@@ -52,7 +52,8 @@ if a spec ever makes anything `decoded`.
 That is the tool working, not failing. An `opaque` entry is a call to a contract function outside the one
 interface this library knows, the SEP-41 token interface, such as an oracle's `set_price` or a game's
 `plant`. The bytes decoded fine; their meaning is not something the tool can establish, so it shows the
-call and its raw arguments and says it does not know.
+call and its raw arguments and says it does not know. If an entry of yours is `opaque` or `partial` and
+you want to know why, or what to try, see [docs/FAQ.md](docs/FAQ.md#why-is-my-entry-opaque).
 
 Every action it marked `decoded` in these runs is listed in the evidence document and checked against the
 host's own events or ledger state. The last two columns show where that check could not run: on the
