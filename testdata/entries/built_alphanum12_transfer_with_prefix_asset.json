@@ -1,0 +1,9 @@
+{
+  "name": "built_alphanum12_transfer_with_prefix_asset",
+  "source": "built by cmd/gensnapshots: the same transfer with only SORO:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J as a candidate: an alphanum-4 asset whose code is the first four characters, from the same issuer, so a different asset",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "assets": [
+    "SORO:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J"
+  ],
+  "entry_xdr": "AAAAAQAAAAAAAAAAEREREREREREREREREREREREREREREREREREREREREREAAAAAAAAABwAAA+gAAAABAAAAAAAAAAGPxDtHIEQOfOTydUs5o8hqB4qxcIWKU194Oezzk0CIewAAAAh0cmFuc2ZlcgAAAAMAAAASAAAAAAAAAAAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIgAAABIAAAAAAAAAADMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzAAAACgAAAAAAAAAAAAAAADuaygAAAAAA"
+}

@@ -7,10 +7,12 @@ Inputs are copied from soroauth-go's golden vectors at the version `go.mod` pins
 `cmd/gensnapshots`, or taken from a recorded live run; the source column says which.
 `refused` means `Explain` returned an error, which the snapshot records.
 
-42 cases.
+44 cases.
 
 | Case | Confidence | Network | Candidate assets | Source |
 |---|---|---|---|---|
+| `built_alphanum12_transfer_with_asset` | decoded | testnet | `SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J` | built by cmd/gensnapshots: transfer on the testnet SAC of the alphanum-12 asset SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J, with that asset given as a candidate |
+| `built_alphanum12_transfer_with_prefix_asset` | partial | testnet | `SORO:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J` | built by cmd/gensnapshots: the same transfer with only SORO:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J as a candidate: an alphanum-4 asset whose code is the first four characters, from the same issuer, so a different asset |
 | `built_deep_tree` | opaque | testnet | none | built by cmd/gensnapshots: a chain of 32 nested invocations, exactly the default depth limit |
 | `built_deep_tree_over_limit` | refused | testnet | none | built by cmd/gensnapshots: a chain of 33 nested invocations, one past the default depth limit |
 | `built_hundred_arguments` | opaque | testnet | none | built by cmd/gensnapshots: a call with 100 u32 arguments |
