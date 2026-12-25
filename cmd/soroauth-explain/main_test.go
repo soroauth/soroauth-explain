@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,6 +20,7 @@ import (
 
 	explain "github.com/soroauth/soroauth-explain"
 	"github.com/soroauth/soroauth-explain/internal/snapshot"
+	"github.com/soroauth/soroauth-explain/spec"
 	soroauth "github.com/soroauth/soroauth-go"
 	"github.com/stellar/go-stellar-sdk/network"
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -648,6 +650,8 @@ type fakeRPC struct {
 	entries  map[string]string // base64 ledger key -> base64 ledger entry data
 	requests int
 	fail     bool
+	received []*http.Request // every request, with its body in bodies
+	bodies   [][]byte
 }
 
 func wasmWithSpec(section []byte) []byte {
@@ -713,6 +717,13 @@ func newFakeRPC(t testing.TB, specs map[string]string) *fakeRPC {
 
 func (f *fakeRPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests++
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	f.received = append(f.received, r)
+	f.bodies = append(f.bodies, body)
 	if f.fail {
 		http.Error(w, "unavailable", http.StatusServiceUnavailable)
 		return
@@ -722,7 +733,7 @@ func (f *fakeRPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Keys []string `json:"keys"`
 		} `json:"params"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Params.Keys) != 1 {
+	if err := json.Unmarshal(body, &req); err != nil || len(req.Params.Keys) != 1 {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
@@ -731,6 +742,76 @@ func (f *fakeRPC) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		entries = append(entries, map[string]string{"xdr": d})
 	}
 	json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": 1, "result": map[string]any{"entries": entries}})
+}
+
+// TestCLIRPCDisclosesOnlyContracts backs what README.md and SECURITY.md say
+// --rpc tells the RPC operator: each request is a getLedgerEntries POST to
+// the given URL for one key, either the instance of a contract the input
+// calls or a contract code entry, and nothing else. The entry itself, its
+// signer, nonce and arguments are never sent.
+func TestCLIRPCDisclosesOnlyContracts(t *testing.T) {
+	e := loadEntry(t, "spec_set_price")
+	entry, err := decodeEntry(e.EntryXDR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := map[string]bool{}
+	for _, c := range spec.Contracts(entry) {
+		called[c] = true
+	}
+	f := newFakeRPC(t, e.Specs)
+	srv := httptest.NewServer(f)
+	defer srv.Close()
+	if _, errOut, code := runCLI(t, "", "--entry", e.EntryXDR, "--network", "testnet", "--rpc", srv.URL+"/rpc"); code != exitOK {
+		t.Fatalf("code %d, stderr %q", code, errOut)
+	}
+	if len(f.received) == 0 || len(f.received) != 2*len(called) {
+		t.Fatalf("%d requests for %d contracts, want one instance and one code request each", len(f.received), len(called))
+	}
+	instances, codes := map[string]bool{}, 0
+	for i, r := range f.received {
+		if r.Method != http.MethodPost || r.URL.Path != "/rpc" || r.URL.RawQuery != "" {
+			t.Fatalf("request %d: %s %s", i, r.Method, r.URL)
+		}
+		var req struct {
+			JSONRPC string `json:"jsonrpc"`
+			ID      int    `json:"id"`
+			Method  string `json:"method"`
+			Params  struct {
+				Keys []string `json:"keys"`
+			} `json:"params"`
+		}
+		d := json.NewDecoder(bytes.NewReader(f.bodies[i]))
+		d.DisallowUnknownFields()
+		if err := d.Decode(&req); err != nil {
+			t.Fatalf("request %d carries more than a getLedgerEntries call: %v\n%s", i, err, f.bodies[i])
+		}
+		if req.JSONRPC != "2.0" || req.Method != "getLedgerEntries" || len(req.Params.Keys) != 1 {
+			t.Fatalf("request %d: %s", i, f.bodies[i])
+		}
+		var key xdr.LedgerKey
+		if err := xdr.SafeUnmarshalBase64(req.Params.Keys[0], &key); err != nil {
+			t.Fatalf("request %d: key: %v", i, err)
+		}
+		switch key.Type {
+		case xdr.LedgerEntryTypeContractData:
+			c, err := soroauth.FormatAddress(key.ContractData.Contract)
+			if err != nil || !called[c] || key.ContractData.Key.Type != xdr.ScValTypeScvLedgerKeyContractInstance {
+				t.Fatalf("request %d asks for %s key %v, not the instance of a called contract", i, c, key.ContractData.Key.Type)
+			}
+			instances[c] = true
+		case xdr.LedgerEntryTypeContractCode:
+			codes++
+		default:
+			t.Fatalf("request %d asks for a %v entry", i, key.Type)
+		}
+		if bytes.Contains(f.bodies[i], []byte(e.EntryXDR)) {
+			t.Fatalf("request %d carries the entry", i)
+		}
+	}
+	if len(instances) != len(called) || codes != len(called) {
+		t.Fatalf("instances %v, %d code requests, for %d contracts", instances, codes, len(called))
+	}
 }
 
 // TestCLIRPC covers the four rules on --rpc (brief section 6.8).

@@ -44,6 +44,9 @@ a breaking change and is listed here as one.
   stderr as "publishes no contract spec; its arguments stay unnamed", apart from a fetch that failed. The
   library already returned `spec.ErrNoSpec` for it in `Fetch`'s errors; that is now tested. The rendering
   does not change.
+- README.md and SECURITY.md now say what `--rpc` sends to the RPC operator and what it does not, and
+  suggest running one's own RPC for a sensitive review. A test checks every request body against that
+  description.
 
 ### Fixed
 

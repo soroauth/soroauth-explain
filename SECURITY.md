@@ -51,6 +51,19 @@ Also critical:
   to interpret more functions are feature requests.
 - What a transaction will do or cost. This tool explains what an entry authorizes and nothing more.
 
+## What `--rpc` discloses
+
+Without `--rpc` the CLI makes no network request. With it, the operator of the RPC you name receives, for
+each distinct contract the input calls (at most 64), a `getLedgerEntries` request for the contract's
+instance and, if it runs wasm, one for its code by wasm hash (`spec/fetch.go`, `RPC.Wasm`). The entry or
+envelope, its signer, nonce, expiration and arguments, the network and the candidate assets are not sent;
+`TestCLIRPCDisclosesOnlyContracts` in `cmd/soroauth-explain/main_test.go` checks every request body. The
+operator does learn which contracts you are examining, and when, and your IP address.
+
+If that is sensitive, run your own Soroban RPC and point `--rpc` at it, or do not pass `--rpc`. A request
+sent anywhere other than the URL given, or carrying anything beyond the above, is a bug; report it as
+described at the top of this file.
+
 ## Supported versions
 
 Fixes go into the latest `v0.x` release. The library is unaudited.

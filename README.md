@@ -376,6 +376,15 @@ soroauth-explain completions --shell bash|zsh|fish
   as it would be without `--rpc`, with a note on stderr. The URL must be `https`; plain `http` is accepted
   only to a loopback IP literal (`127.0.0.0/8` or `[::1]`, not `localhost`), and a redirect is held to the
   same rule. Over plain HTTP anyone on the path could supply the spec that names the arguments.
+
+  **What `--rpc` tells the RPC operator.** For each distinct contract the input calls (at most 64), the
+  tool sends one `getLedgerEntries` request for that contract's instance and, if it runs wasm, one for
+  its code by wasm hash, as JSON `POST`s to the URL given. Nothing else is in the requests: not the entry or
+  envelope, its signer, nonce, expiration or arguments, the network or the candidate assets
+  (`TestCLIRPCDisclosesOnlyContracts` checks this). The operator still learns which contracts you are
+  examining, and when, and sees your IP address as any HTTP server does. For a review you would rather
+  keep private, run your own Soroban RPC and point `--rpc` at it, or leave `--rpc` off: the offline
+  rendering differs only in that arguments stay unnamed.
 - `--strict` exits 3 unless the explanation is `decoded`, for use in a policy check. The rendering is
   still printed.
 - Results go to stdout and diagnostics to stderr. On failure stdout is empty.
