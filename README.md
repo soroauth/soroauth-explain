@@ -27,6 +27,9 @@ Confidence does not average; it takes the floor. One `opaque` action anywhere in
 whole explanation from being `decoded`. Anything that is not `decoded` comes with plain sentences, under
 "Not determined" (`Unexplained` in the API), saying what could not be established and why.
 
+The terms used throughout this README and in the tool's output, such as credential arm, delegate, Stellar
+Asset Contract, spec and derived, are defined in [docs/GLOSSARY.md](docs/GLOSSARY.md).
+
 ## How often it can explain real entries
 
 Measured on real transactions, and recorded in [docs/EVIDENCE.md](docs/EVIDENCE.md):
