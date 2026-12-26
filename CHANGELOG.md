@@ -12,6 +12,9 @@ a breaking change and is listed here as one.
 
 ### Added
 
+- CLI `version` (and `--version`) prints this command's version and the versions of soroauth-go and
+  go-stellar-sdk it was built with, read from the binary's build information. A version the build did not
+  record is printed as `unknown`, never guessed. Shell completions offer it. Fixes #14.
 - `explain.ExplainPreimage` reviews what a soroauth-go `Signer` is asked to sign. It takes the
   `xdr.HashIdPreimage` and 32-byte payload a signer receives, refuses with `ErrPayloadMismatch` unless the
   payload is the preimage's SHA-256, refuses with `ErrNetworkMismatch` when the preimage is bound to a
