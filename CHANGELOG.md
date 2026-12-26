@@ -53,6 +53,11 @@ a breaking change and is listed here as one.
   stderr as "publishes no contract spec; its arguments stay unnamed", apart from a fetch that failed. The
   library already returned `spec.ErrNoSpec` for it in `Fetch`'s errors; that is now tested. The rendering
   does not change.
+- CLI `--rpc`: a contract whose code is fetched but does not parse as wasm, or whose contract spec does
+  not decode (`spec.ErrMalformed`), is now reported on stderr as "publishes code or a contract spec this
+  tool cannot read; its arguments stay unnamed", followed by the decode error, apart from both a failed
+  fetch and an absent spec. The rendering does not change. `docs/EVIDENCE.md` now counts, per run, why each
+  contract without a readable spec has none.
 
 ### Fixed
 
