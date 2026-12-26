@@ -9,6 +9,7 @@
 //	                 [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
 //	                 [--json] [--strict]
 //	soroauth-explain completions --shell bash|zsh|fish
+//	soroauth-explain version | --version
 //
 // Results go to stdout and diagnostics to stderr, so stdout only ever carries
 // a result: a rendering, or nothing.
@@ -31,6 +32,7 @@ const usageText = `usage:
                    [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
                    [--json] [--strict]
   soroauth-explain completions --shell bash|zsh|fish
+  soroauth-explain version | --version
 
 Explains what a Soroban authorization entry authorizes, or what each
 operation in a transaction envelope invokes and each of its authorization
@@ -66,6 +68,10 @@ commands:
               It takes --network, --asset, --json and --strict as above, and
               has no --rpc: it never makes a network request.
   completions print a shell completion script (--shell bash|zsh|fish)
+  version     print this command's version and the versions of soroauth-go
+              and go-stellar-sdk it was built with, from the binary's build
+              information (--version is the same); a version the build did
+              not record is printed as unknown
   help        print this usage
 `
 
@@ -83,6 +89,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return runReview(args[1:], stdin, stdout, stderr)
 		case "completions":
 			return runCompletions(args[1:], stdout, stderr)
+		case "version", "--version":
+			return runVersion(args[1:], stdout, stderr)
 		case "help", "-h", "--help":
 			fmt.Fprint(stdout, usage())
 			return exitOK

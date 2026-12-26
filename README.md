@@ -360,6 +360,7 @@ soroauth-explain review --preimage <base64|-> [--payload <hex>]
                  [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
                  [--json] [--strict]
 soroauth-explain completions --shell bash|zsh|fish
+soroauth-explain version | --version
 ```
 
 - `--entry` takes one authorization entry and `--envelope` a whole transaction envelope (v0, v1 or fee
@@ -388,7 +389,7 @@ Exit codes, also printed by `soroauth-explain help`:
 <!-- exit-codes -->
 | Code | Meaning |
 |---|---|
-| 0 | success: the explanation, usage or completion script was printed |
+| 0 | success: the explanation, usage, version or completion script was printed |
 | 1 | the input could not be read, decoded or explained; stdout is empty |
 | 2 | usage error: an unknown flag or command, a stray argument, not exactly one of --entry and --envelope, or a malformed --asset, --rpc or --shell; stdout is empty |
 | 3 | --strict was given and the explanation is not decoded; the rendering is still printed |
