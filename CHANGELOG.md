@@ -58,6 +58,9 @@ a breaking change and is listed here as one.
   tool cannot read; its arguments stay unnamed", followed by the decode error, apart from both a failed
   fetch and an absent spec. The rendering does not change. `docs/EVIDENCE.md` now counts, per run, why each
   contract without a readable spec has none.
+- README.md and SECURITY.md now say what `--rpc` sends to the RPC operator and what it does not, and
+  suggest running one's own RPC for a sensitive review. A test checks every request body against that
+  description.
 
 ### Fixed
 
