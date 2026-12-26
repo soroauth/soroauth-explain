@@ -562,7 +562,7 @@ func TestBashCompletionBehaviour(t *testing.T) {
 		cword int
 		want  string
 	}{
-		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict review completions help"},
+		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict review completions version help"},
 		{`soroauth-explain --network ""`, 2, "testnet public"},
 		{`soroauth-explain --network t`, 2, "testnet"},
 		{`soroauth-explain --entry ""`, 2, ""},

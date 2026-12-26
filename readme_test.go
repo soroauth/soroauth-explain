@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/soroauth/soroauth-explain/interfaces"
 )
 
 // markedBlock matches a README block introduced by an HTML comment marker,
@@ -130,5 +132,49 @@ func TestBacklogCounts(t *testing.T) {
 	want := fmt.Sprintf("| **Total** | **%d** | **%d** | **%d** | **%d** |", total["high"], total["medium"], total["low"], next-1)
 	if !strings.Contains(parts[0], want) {
 		t.Errorf("summary table lacks %q", want)
+	}
+}
+
+// registryMarker matches the FAQ's list of registered functions.
+var registryMarker = regexp.MustCompile("<!-- registry: functions -->\n([^\n]*)\n")
+
+// TestFAQMatchesSources keeps docs/FAQ.md from drifting: each marked
+// snapshot block must equal its committed snapshot, the list of registered
+// functions must be exactly interfaces.SEP41's, in order, and the README must
+// link the FAQ.
+func TestFAQMatchesSources(t *testing.T) {
+	faq := mustRead(t, "docs/FAQ.md")
+
+	blocks := fencedMarker.FindAllStringSubmatch(faq, -1)
+	snapshots := 0
+	for _, b := range blocks {
+		kind, name, content := b[1], b[2], b[3]
+		if kind != "snapshot" {
+			t.Errorf("FAQ block %s: kind %q is not checked here", name, kind)
+			continue
+		}
+		snapshots++
+		if want := mustRead(t, "testdata/snapshots/"+name); content != want {
+			t.Errorf("FAQ snapshot block %s differs from its snapshot\n--- FAQ ---\n%s\n--- snapshot ---\n%s", name, content, want)
+		}
+	}
+	if snapshots < 3 {
+		t.Fatalf("FAQ has %d marked snapshot blocks, want at least 3", snapshots)
+	}
+
+	m := registryMarker.FindStringSubmatch(faq)
+	if m == nil {
+		t.Fatal("FAQ has no registry marker")
+	}
+	var names []string
+	for _, s := range interfaces.SEP41 {
+		names = append(names, "`"+s.Function+"`")
+	}
+	if want := strings.Join(names, ", "); m[1] != want {
+		t.Errorf("FAQ lists registered functions %q, want %q", m[1], want)
+	}
+
+	if !strings.Contains(mustRead(t, "README.md"), "](docs/FAQ.md") {
+		t.Error("README does not link docs/FAQ.md")
 	}
 }

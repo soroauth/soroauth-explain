@@ -54,6 +54,7 @@ var shells = []string{"bash", "zsh", "fish"}
 var subcommands = []struct{ name, desc string }{
 	{"review", "explain a signing preimage after checking its payload"},
 	{"completions", "print a shell completion script"},
+	{"version", "print the version"},
 	{"help", "print usage"},
 }
 
