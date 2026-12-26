@@ -307,8 +307,8 @@ func opaqueReason(a explain.Action, ls LiveSpecs, specs map[string]spec.Spec) st
 	}
 	s, ok := specs[a.Contract]
 	if !ok {
-		if lc, found := ls.Contracts[a.Contract]; found && strings.Contains(lc.Error, "does not run wasm") {
-			return "the contract runs no wasm (a Stellar Asset Contract), so it has no spec"
+		if lc, found := ls.Contracts[a.Contract]; found && lc.Error != "" {
+			return specFailureReason(lc.Error)
 		}
 		return "no spec was available for the contract"
 	}
@@ -316,6 +316,38 @@ func opaqueReason(a explain.Action, ls LiveSpecs, specs map[string]spec.Spec) st
 		return "the function is not in the contract's spec"
 	}
 	return "the call's arguments differ from the spec's declaration, or the spec names none of them"
+}
+
+// specFailureReason sorts a recorded spec-fetch error by why the contract has
+// no readable spec. The four reasons need different things from a reader: a
+// Stellar Asset Contract never has a spec, a module that declares none never
+// will, a spec that does not parse is the contract's or this tool's problem,
+// and a failed fetch may succeed on another try. The errors are recorded as
+// text, so they are matched on the spec package's own sentinel messages,
+// which TestSpecFailureReason ties to the errors spec.RPC really returns.
+func specFailureReason(recorded string) string {
+	switch {
+	case strings.Contains(recorded, spec.ErrNotWasm.Error()):
+		return "the contract runs no wasm (a Stellar Asset Contract), so it has no spec"
+	case strings.Contains(recorded, spec.ErrNoSpec.Error()):
+		return "the contract's code declares no contract spec"
+	case strings.Contains(recorded, spec.ErrMalformed.Error()):
+		return "the contract's code or spec could not be read"
+	default:
+		return "the contract's code could not be fetched"
+	}
+}
+
+// specFailures counts, by specFailureReason, the contracts in a spec
+// recording that have no readable spec.
+func specFailures(ls LiveSpecs) map[string]int {
+	out := map[string]int{}
+	for _, lc := range ls.Contracts {
+		if lc.Error != "" {
+			out[specFailureReason(lc.Error)]++
+		}
+	}
+	return out
 }
 
 func renderEvidence(runs []LiveRun, entries map[string][]liveEntry, fetched map[string]LiveSpecs) string {
@@ -426,6 +458,15 @@ func renderRun(w func(string, ...any), run LiveRun, es []liveEntry, ls LiveSpecs
 	w("### Contract specs\n\n")
 	w("Fetched %s from %s: %d distinct contracts called, %d with a readable spec (%d distinct wasm).\n\n",
 		ls.Fetched, ls.RPC, len(ls.Contracts), readable, len(ls.Sections))
+	w("Why the other contracts have no readable spec:\n\n| Reason | Contracts |\n|---|---:|\n")
+	failures := specFailures(ls)
+	for _, k := range sortedKeys(failures) {
+		w("| %s | %d |\n", k, failures[k])
+	}
+	if len(failures) == 0 {
+		w("| (none) | 0 |\n")
+	}
+	w("\n")
 	w("Functions whose arguments a spec named, and how many actions:\n\n| Function | Actions |\n|---|---:|\n")
 	for _, k := range sortedKeys(named) {
 		w("| `%s` | %d |\n", k, named[k])

@@ -562,7 +562,7 @@ func TestBashCompletionBehaviour(t *testing.T) {
 		cword int
 		want  string
 	}{
-		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict review completions help"},
+		{`soroauth-explain ""`, 1, "--entry --envelope --network --asset --rpc --json --strict review completions version help"},
 		{`soroauth-explain --network ""`, 2, "testnet public"},
 		{`soroauth-explain --network t`, 2, "testnet"},
 		{`soroauth-explain --entry ""`, 2, ""},
@@ -671,6 +671,10 @@ func wasmWithSpec(section []byte) []byte {
 // noSpec, as a contract's spec in newFakeRPC, serves that contract a valid
 // wasm module with no contractspecv0 section at all.
 const noSpec = ""
+
+// unreadableSpec, as a contract's spec in newFakeRPC, is a contractspecv0
+// section of four 0xff bytes, which does not decode as a spec entry.
+const unreadableSpec = "/////w=="
 
 func newFakeRPC(t testing.TB, specs map[string]string) *fakeRPC {
 	t.Helper()
@@ -807,6 +811,31 @@ func TestCLIRPC(t *testing.T) {
 		}
 		if strings.Contains(errOut, "no spec for") {
 			t.Errorf("a spec-less contract was reported as a failed fetch:\n%s", errOut)
+		}
+	})
+	// A contract whose spec section is there but does not decode is reported
+	// apart from both a failed fetch and an absent spec, with the decode
+	// error kept, and renders as offline.
+	t.Run("unreadable_spec_is_reported_distinctly", func(t *testing.T) {
+		specs := map[string]string{}
+		for c := range e.Specs {
+			specs[c] = unreadableSpec
+		}
+		f := newFakeRPC(t, specs)
+		srv := httptest.NewServer(f)
+		defer srv.Close()
+		out, errOut, code := runCLI(t, "", "--entry", e.EntryXDR, "--network", "testnet", "--rpc", srv.URL)
+		if code != exitOK || out != string(offline["txt"]) || f.requests == 0 {
+			t.Fatalf("code %d, requests %d, stderr %q\n%s", code, f.requests, errOut, out)
+		}
+		for c := range specs {
+			want := "soroauth-explain: --rpc: " + c + " publishes code or a contract spec this tool cannot read; its arguments stay unnamed: spec: " + c + ": spec: decode entry: "
+			if !strings.Contains(errOut, want) {
+				t.Errorf("stderr lacks %q:\n%s", want, errOut)
+			}
+		}
+		if strings.Contains(errOut, "no spec for") || strings.Contains(errOut, "publishes no contract spec") {
+			t.Errorf("an unreadable spec was reported as a failed fetch or an absent spec:\n%s", errOut)
 		}
 	})
 	t.Run("unreachable_degrades", func(t *testing.T) {
