@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The merge gate starts this on main after it merges a pull request,
+  # because a merge made with the Actions token triggers no push workflow
+  # (docs/merge-gate.md).
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -102,6 +106,10 @@ jobs:
         env:
           SOROAUTH_REQUIRE_SHELLS: "1"
         run: go test -count=1 -v -run 'Completion' ./cmd/soroauth-explain
+      # The merge gate's own tests (scripts/merge_gate_test.py). Standard
+      # library only; they make no network call.
+      - name: test the merge gate script
+        run: python3 -I -B scripts/merge_gate_test.py -v
 
   snapshot-drift:
     name: snapshots are reproducible
@@ -131,3 +139,38 @@ jobs:
             echo "run 'go run ./cmd/gensnapshots' on a clean tree, commit the result, and explain the change"
             exit 1
           fi
+
+  # Dependency hygiene: what go.mod pins is what the build uses, and the
+  # pins CLAUDE.md section 0 explains keep holding.
+  modules:
+    name: modules are tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+
+      # Every downloaded module matches the hash go.sum records for it.
+      - name: verify module hashes
+        run: go mod verify
+
+      # go.mod and go.sum say exactly what the code imports: nothing missing,
+      # nothing left over. -diff prints the change and fails instead of
+      # writing it.
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+
+      # CLAUDE.md section 0: the pin on soroauth-go v0.1.0 keeps a terminal UI
+      # framework and a Vault HTTP client out of this project. A change that
+      # brings any of them into the build graph has to stop and say so.
+      - name: no terminal UI or Vault client in the build graph
+        run: |
+          hits="$(go list -deps -test ./... | grep -E '^github\.com/(charmbracelet/(bubbletea|lipgloss)|hashicorp/vault)' || true)"
+          if [ -n "$hits" ]; then
+            echo "these packages are now in the build graph (CLAUDE.md section 0 says stop and ask):"
+            echo "$hits"
+            exit 1
+          fi
+          echo "none of bubbletea, lipgloss or a Vault client is imported"

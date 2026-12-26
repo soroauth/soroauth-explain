@@ -52,7 +52,8 @@ if a spec ever makes anything `decoded`.
 That is the tool working, not failing. An `opaque` entry is a call to a contract function outside the one
 interface this library knows, the SEP-41 token interface, such as an oracle's `set_price` or a game's
 `plant`. The bytes decoded fine; their meaning is not something the tool can establish, so it shows the
-call and its raw arguments and says it does not know.
+call and its raw arguments and says it does not know. If an entry of yours is `opaque` or `partial` and
+you want to know why, or what to try, see [docs/FAQ.md](docs/FAQ.md#why-is-my-entry-opaque).
 
 Every action it marked `decoded` in these runs is listed in the evidence document and checked against the
 host's own events or ledger state. The last two columns show where that check could not run: on the
@@ -359,6 +360,7 @@ soroauth-explain review --preimage <base64|-> [--payload <hex>]
                  [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
                  [--json] [--strict]
 soroauth-explain completions --shell bash|zsh|fish
+soroauth-explain version | --version
 ```
 
 - `--entry` takes one authorization entry and `--envelope` a whole transaction envelope (v0, v1 or fee
@@ -396,7 +398,7 @@ Exit codes, also printed by `soroauth-explain help`:
 <!-- exit-codes -->
 | Code | Meaning |
 |---|---|
-| 0 | success: the explanation, usage or completion script was printed |
+| 0 | success: the explanation, usage, version or completion script was printed |
 | 1 | the input could not be read, decoded or explained; stdout is empty |
 | 2 | usage error: an unknown flag or command, a stray argument, not exactly one of --entry and --envelope, or a malformed --asset, --rpc or --shell; stdout is empty |
 | 3 | --strict was given and the explanation is not decoded; the rendering is still printed |

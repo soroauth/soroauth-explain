@@ -12,6 +12,15 @@ a breaking change and is listed here as one.
 
 ### Added
 
+- `docs/FAQ.md` answers "Why is my entry opaque?" and the questions next to it: what else makes an action
+  opaque, why `--rpc` can name arguments but never makes a call `decoded`, why a token transfer is
+  `partial` and which flags to check, how confidence floors over a call tree, and what `--strict`
+  accepts. The README links it. Its rendered examples are committed snapshots, and
+  `TestFAQMatchesSources` fails if one drifts, or if its list of registered functions stops matching
+  `interfaces.SEP41`. Fixes #21.
+- CLI `version` (and `--version`) prints this command's version and the versions of soroauth-go and
+  go-stellar-sdk it was built with, read from the binary's build information. A version the build did not
+  record is printed as `unknown`, never guessed. Shell completions offer it. Fixes #14.
 - `explain.ExplainPreimage` reviews what a soroauth-go `Signer` is asked to sign. It takes the
   `xdr.HashIdPreimage` and 32-byte payload a signer receives, refuses with `ErrPayloadMismatch` unless the
   payload is the preimage's SHA-256, refuses with `ErrNetworkMismatch` when the preimage is bound to a
@@ -44,6 +53,11 @@ a breaking change and is listed here as one.
   stderr as "publishes no contract spec; its arguments stay unnamed", apart from a fetch that failed. The
   library already returned `spec.ErrNoSpec` for it in `Fetch`'s errors; that is now tested. The rendering
   does not change.
+- CLI `--rpc`: a contract whose code is fetched but does not parse as wasm, or whose contract spec does
+  not decode (`spec.ErrMalformed`), is now reported on stderr as "publishes code or a contract spec this
+  tool cannot read; its arguments stay unnamed", followed by the decode error, apart from both a failed
+  fetch and an absent spec. The rendering does not change. `docs/EVIDENCE.md` now counts, per run, why each
+  contract without a readable spec has none.
 - README.md and SECURITY.md now say what `--rpc` sends to the RPC operator and what it does not, and
   suggest running one's own RPC for a sensitive review. A test checks every request body against that
   description.
