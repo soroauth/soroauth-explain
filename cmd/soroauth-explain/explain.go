@@ -14,6 +14,7 @@ import (
 	"time"
 
 	explain "github.com/soroauth/soroauth-explain"
+	"github.com/soroauth/soroauth-explain/internal/xdrlimit"
 	"github.com/soroauth/soroauth-explain/render"
 	"github.com/soroauth/soroauth-explain/spec"
 	soroauth "github.com/soroauth/soroauth-go"
@@ -21,22 +22,12 @@ import (
 	"github.com/stellar/go-stellar-sdk/xdr"
 )
 
-// The decode limits are this tool's own guarantee about hostile input, not
-// borrowed ones: an entry arrives from whoever sent it, and the bound must not
-// move because a dependency's constant did.
-//
-// They match soroauth-go's (main, decode.go:35 MaxDecodeDepth = 64 and
-// decode.go:39 MaxDecodeInputBytes = 1 << 20, read at 0a45f4c on 2026-09-28).
-// If soroauth-go is ever re-pinned to a release with DecodeAuthorizationEntry,
-// add a test asserting the two agree; do not swap one for the other.
+// The decode limits live in internal/xdrlimit, which the snapshot pipeline
+// shares, so a committed case is decoded exactly as this command decodes it.
+// These names keep the command's code and tests reading as before.
 const (
-	// maxDecodeDepth bounds XDR nesting during decoding. The SDK's default
-	// is 1500 (go-xdr xdr3/decode.go:36), far past anything a valid entry
-	// needs, and Explain refuses below this anyway (DefaultMaxDepth 32).
-	maxDecodeDepth = 64
-
-	// maxDecodeBytes bounds the decoded size of an entry: 1 MiB.
-	maxDecodeBytes = 1 << 20
+	maxDecodeDepth = xdrlimit.MaxDepth
+	maxDecodeBytes = xdrlimit.MaxBytes
 
 	// stdinSlack is how much surrounding whitespace --entry - tolerates on
 	// top of the longest valid base64 input.
@@ -97,7 +88,7 @@ func rpcClient() *http.Client {
 
 // errDecodeLimit marks an input refused by a decode limit, as distinct from
 // input that is malformed.
-var errDecodeLimit = errors.New("input exceeds a decode limit")
+var errDecodeLimit = xdrlimit.ErrLimit
 
 // decodeEntry decodes an untrusted base64 authorization entry within this
 // tool's limits.
@@ -121,29 +112,9 @@ func decodeEnvelope(encoded string) (xdr.TransactionEnvelope, error) {
 }
 
 // decodeLimited decodes untrusted base64 XDR into v within this tool's
-// limits.
-//
-// The length is checked first, before any base64 or XDR work, because
-// SafeUnmarshalBase64WithOptions overwrites MaxInputLen with the decoded
-// length of whatever it is handed and so can never refuse long input itself
-// (go-stellar-sdk v0.9.0 xdr/main.go:68-69; the same ordering argument is
-// made in soroauth-go main decode.go:66-68).
+// limits; see xdrlimit.Decode for why the length is checked first.
 func decodeLimited(what, encoded string, v any) error {
-	if encoded == "" {
-		return fmt.Errorf("decode %s: input is empty", what)
-	}
-	if len(encoded) > base64.StdEncoding.EncodedLen(maxDecodeBytes) {
-		return fmt.Errorf("decode %s: %d base64 bytes exceeds the %d-byte decoded limit: %w",
-			what, len(encoded), maxDecodeBytes, errDecodeLimit)
-	}
-	err := xdr.SafeUnmarshalBase64WithOptions(encoded, v, xdr.DecodeOptions{MaxDepth: maxDecodeDepth})
-	if errors.Is(err, xdr.ErrMaxDecodingDepthReached) {
-		return fmt.Errorf("decode %s: nesting exceeds the %d-level limit: %w", what, maxDecodeDepth, errDecodeLimit)
-	}
-	if err != nil {
-		return fmt.Errorf("decode %s: %w", what, err)
-	}
-	return nil
+	return xdrlimit.Decode(what, encoded, v)
 }
 
 // networkPassphrase resolves --network. The names are the SDK's constants

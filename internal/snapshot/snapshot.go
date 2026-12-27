@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	explain "github.com/soroauth/soroauth-explain"
+	"github.com/soroauth/soroauth-explain/internal/xdrlimit"
 	"github.com/soroauth/soroauth-explain/render"
 	"github.com/soroauth/soroauth-explain/spec"
 	soroauth "github.com/soroauth/soroauth-go"
@@ -120,8 +121,13 @@ func LoadEntries(dir string) ([]Entry, error) {
 //
 // An entry that Explain refuses is still a case: its snapshot records the
 // refusal, so a change in what is refused is as visible as a change in what
-// is said. Only an entry that does not decode is an error here, because that
-// is a broken fixture rather than a behaviour.
+// is said.
+//
+// Inputs are decoded through xdrlimit.Decode, the CLI's own decoder, so a case
+// renders exactly as the CLI renders it. An input refused by a decode limit is
+// a case too, and every one of its formats records that refusal, as the CLI
+// would print it. Only an input that does not decode for any other reason is
+// an error here, because that is a broken fixture rather than a behaviour.
 func Render(e Entry) (map[string][]byte, error) {
 	if (e.EntryXDR == "") == (e.EnvelopeXDR == "") {
 		return nil, fmt.Errorf("%s: a case needs exactly one of entry_xdr and envelope_xdr", e.Name)
@@ -143,8 +149,8 @@ func Render(e Entry) (map[string][]byte, error) {
 	)
 	if e.EnvelopeXDR != "" {
 		var env xdr.TransactionEnvelope
-		if err := xdr.SafeUnmarshalBase64(e.EnvelopeXDR, &env); err != nil {
-			return nil, fmt.Errorf("%s: decode envelope: %w", e.Name, err)
+		if err := xdrlimit.Decode("envelope", e.EnvelopeXDR, &env); err != nil {
+			return decodeRefusal(e, err)
 		}
 		exp, err := explain.ExplainEnvelope(env, opts...)
 		if expErr = err; err == nil {
@@ -155,8 +161,8 @@ func Render(e Entry) (map[string][]byte, error) {
 		}
 	} else {
 		var entry xdr.SorobanAuthorizationEntry
-		if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
-			return nil, fmt.Errorf("%s: decode entry: %w", e.Name, err)
+		if err := xdrlimit.Decode("entry", e.EntryXDR, &entry); err != nil {
+			return decodeRefusal(e, err)
 		}
 		exp, err := explain.Explain(entry, opts...)
 		if expErr = err; err == nil {
@@ -175,8 +181,8 @@ func Render(e Entry) (map[string][]byte, error) {
 	}
 
 	var entry xdr.SorobanAuthorizationEntry
-	if err := xdr.SafeUnmarshalBase64(e.EntryXDR, &entry); err != nil {
-		return nil, fmt.Errorf("%s: decode entry: %w", e.Name, err)
+	if err := xdrlimit.Decode("entry", e.EntryXDR, &entry); err != nil {
+		return nil, fmt.Errorf("%s: %w", e.Name, err)
 	}
 	rev, err := review(entry, e.NetworkPassphrase, opts)
 	if err != nil {
@@ -188,6 +194,21 @@ func Render(e Entry) (map[string][]byte, error) {
 		return nil, fmt.Errorf("%s: %w", e.Name, err)
 	}
 	out["review.txt"], out["review.json"] = []byte(render.ReviewText(rev)), rjs
+	return out, nil
+}
+
+// decodeRefusal turns a decode error into a case's rendering. A decode limit
+// is a behaviour, recorded in every format the case has; anything else is a
+// broken fixture.
+func decodeRefusal(e Entry, err error) (map[string][]byte, error) {
+	if !errors.Is(err, xdrlimit.ErrLimit) {
+		return nil, fmt.Errorf("%s: %w", e.Name, err)
+	}
+	out := map[string][]byte{}
+	refuse(out, "txt", "json", err)
+	if e.EntryXDR != "" {
+		refuse(out, "review.txt", "review.json", err)
+	}
 	return out, nil
 }
 

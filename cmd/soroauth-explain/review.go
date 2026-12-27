@@ -77,20 +77,9 @@ func parsePayloadOutput(raw string) (preimage, payload string, err error) {
 // decodePreimage decodes an untrusted base64 preimage within the same limits
 // as decodeEntry, checked in the same order: length first, then nesting.
 func decodePreimage(encoded string) (xdr.HashIdPreimage, error) {
-	if encoded == "" {
-		return xdr.HashIdPreimage{}, errors.New("decode preimage: input is empty")
-	}
-	if len(encoded) > base64.StdEncoding.EncodedLen(maxDecodeBytes) {
-		return xdr.HashIdPreimage{}, fmt.Errorf("decode preimage: %d base64 bytes exceeds the %d-byte decoded limit: %w",
-			len(encoded), maxDecodeBytes, errDecodeLimit)
-	}
 	var pre xdr.HashIdPreimage
-	err := xdr.SafeUnmarshalBase64WithOptions(encoded, &pre, xdr.DecodeOptions{MaxDepth: maxDecodeDepth})
-	if errors.Is(err, xdr.ErrMaxDecodingDepthReached) {
-		return xdr.HashIdPreimage{}, fmt.Errorf("decode preimage: nesting exceeds the %d-level limit: %w", maxDecodeDepth, errDecodeLimit)
-	}
-	if err != nil {
-		return xdr.HashIdPreimage{}, fmt.Errorf("decode preimage: %w", err)
+	if err := decodeLimited("preimage", encoded, &pre); err != nil {
+		return xdr.HashIdPreimage{}, err
 	}
 	return pre, nil
 }
