@@ -120,6 +120,14 @@ func world(t *testing.T) (*fakeRPC, map[string]string) {
 	f.put(t, instanceKey(nospecAddr), instance(nospecAddr, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &bareHash}))
 	f.put(t, xdr.LedgerKey{Type: xdr.LedgerEntryTypeContractCode, ContractCode: &xdr.LedgerKeyContractCode{Hash: bareHash}}, codeEntry(bareHash, bare))
 
+	// A wasm contract whose code carries a contractspecv0 section that does
+	// not decode as spec entries: fetched and hash-checked, but unreadable.
+	unreadableCode := append([]byte("\x00asm\x01\x00\x00\x00\x00\x13\x0econtractspecv0"), 0xff, 0xff, 0xff, 0xff)
+	unreadableHash := xdr.Hash(sha256.Sum256(unreadableCode))
+	unreadable, unreadableAddr := contractAddr(t, 8)
+	f.put(t, instanceKey(unreadableAddr), instance(unreadableAddr, xdr.ContractExecutable{Type: xdr.ContractExecutableTypeContractExecutableWasm, WasmHash: &unreadableHash}))
+	f.put(t, xdr.LedgerKey{Type: xdr.LedgerEntryTypeContractCode, ContractCode: &xdr.LedgerKeyContractCode{Hash: unreadableHash}}, codeEntry(unreadableHash, unreadableCode))
+
 	rpcErr, rpcErrAddr := contractAddr(t, 5)
 	k, _ := xdr.MarshalBase64(instanceKey(rpcErrAddr))
 	f.raw[k] = `{"jsonrpc":"2.0","id":1,"error":{"code":-32600,"message":"boom"}}`
@@ -128,7 +136,7 @@ func world(t *testing.T) (*fakeRPC, map[string]string) {
 	k, _ = xdr.MarshalBase64(instanceKey(hugeAddr))
 	f.raw[k] = `{"pad":"` + strings.Repeat("x", maxResponseBytes) + `"}`
 
-	return f, map[string]string{"oracle": oracle, "sac": sac, "tampered": tampered, "missing": missing, "rpc_error": rpcErr, "huge": huge, "nospec": nospec}
+	return f, map[string]string{"oracle": oracle, "sac": sac, "tampered": tampered, "missing": missing, "rpc_error": rpcErr, "huge": huge, "nospec": nospec, "unreadable": unreadable}
 }
 
 func TestRPCSpec(t *testing.T) {
@@ -207,9 +215,9 @@ func TestFetchDegrades(t *testing.T) {
 	}
 	entry := xdr.SorobanAuthorizationEntry{RootInvocation: call(addr(c["oracle"]), "set_price",
 		call(addr(c["sac"]), "transfer"), call(addr(c["missing"]), "f"), call(addr(c["oracle"]), "get_price"),
-		call(addr(c["nospec"]), "g"))}
+		call(addr(c["nospec"]), "g"), call(addr(c["unreadable"]), "h"))}
 
-	if got := Contracts(entry); strings.Join(got, ",") != strings.Join([]string{c["oracle"], c["sac"], c["missing"], c["nospec"]}, ",") {
+	if got := Contracts(entry); strings.Join(got, ",") != strings.Join([]string{c["oracle"], c["sac"], c["missing"], c["nospec"], c["unreadable"]}, ",") {
 		t.Fatalf("Contracts = %v", got)
 	}
 	specs, errs := RPC{URL: srv.URL}.Fetch(context.Background(), entry)
@@ -217,10 +225,17 @@ func TestFetchDegrades(t *testing.T) {
 		t.Fatalf("specs = %v", specs)
 	}
 	// Each reason is told apart with errors.Is: a SAC runs no wasm, a
-	// spec-less module publishes no spec, and a missing contract is neither.
-	if len(errs) != 3 || !errors.Is(errs[c["sac"]], ErrNotWasm) || !errors.Is(errs[c["nospec"]], ErrNoSpec) ||
-		errs[c["missing"]] == nil || errors.Is(errs[c["missing"]], ErrNoSpec) || errors.Is(errs[c["missing"]], ErrNotWasm) {
+	// spec-less module publishes no spec, a module whose spec does not decode
+	// is malformed, and a missing contract is none of these.
+	if len(errs) != 4 || !errors.Is(errs[c["sac"]], ErrNotWasm) || !errors.Is(errs[c["nospec"]], ErrNoSpec) ||
+		!errors.Is(errs[c["unreadable"]], ErrMalformed) || errors.Is(errs[c["unreadable"]], ErrNoSpec) ||
+		errs[c["missing"]] == nil || errors.Is(errs[c["missing"]], ErrNoSpec) || errors.Is(errs[c["missing"]], ErrNotWasm) ||
+		errors.Is(errs[c["missing"]], ErrMalformed) {
 		t.Fatalf("errs = %v", errs)
+	}
+	// The decode error is kept, not replaced by the sentinel's text.
+	if msg := errs[c["unreadable"]].Error(); !strings.Contains(msg, "decode entry") || !strings.Contains(msg, c["unreadable"]) {
+		t.Fatalf("unreadable spec error lost its detail: %q", msg)
 	}
 }
 

@@ -1,0 +1,66 @@
+name: merge-gate
+
+# The required `auto-merge` check (see docs/merge-gate.md).
+#
+# Every trigger below runs main's copy of this file, never a pull request's:
+# issue_comment, workflow_run, schedule and workflow_dispatch all take the
+# workflow from the default branch. The job checks out only the gate's script
+# and settings from main and never checks out or runs pull-request code, so a
+# pull request cannot change how it is judged.
+#
+# There is deliberately no trigger on the pull request event itself: the one
+# that runs from the base branch is what the supply chain scan (check 8)
+# blocks, and none is needed. ci runs on every pull request, and its
+# completion (workflow_run) is what sets `auto-merge` on each new commit.
+on:
+  # A maintainer's "/approve" comment.
+  issue_comment:
+    types: [created]
+  # The other required checks finishing (all four are jobs in ci.yml).
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  # Picks up Approve reviews, which no trigger that runs main's copy reports
+  # at once.
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "Pull request number (leave empty for every open pull request)"
+        required: false
+
+permissions: {}
+
+jobs:
+  gate:
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    concurrency:
+      group: merge-gate-${{ github.event.issue.number || github.event.inputs.pr || github.run_id }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    permissions:
+      # merge the pull request
+      contents: write
+      pull-requests: write
+      # set the auto-merge commit status
+      statuses: write
+      # read the other four checks
+      checks: read
+      # start ci and ci-extra on main after a merge (a merge made with this
+      # token does not trigger push workflows by itself)
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            .github/merge-gate.json
+            scripts/merge_gate.py
+          sparse-checkout-cone-mode: false
+
+      - name: Set the auto-merge status, and merge what is approved and green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/merge_gate.py

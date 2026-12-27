@@ -85,6 +85,12 @@ SOROAUTH_WRITE_EVIDENCE=1 go test -run TestEvidenceUpToDate .
 
 Fetched 2026-09-29T11:16:20Z from https://soroban-testnet.stellar.org: 64 distinct contracts called, 56 with a readable spec (44 distinct wasm).
 
+Why the other contracts have no readable spec:
+
+| Reason | Contracts |
+|---|---:|
+| the contract runs no wasm (a Stellar Asset Contract), so it has no spec | 8 |
+
 Functions whose arguments a spec named, and how many actions:
 
 | Function | Actions |
@@ -720,6 +726,12 @@ to a user as decoded, so each is listed with its check. Path is the action's pos
 ### Contract specs
 
 Fetched 2026-09-29T11:17:04Z from https://mainnet.sorobanrpc.com: 34 distinct contracts called, 29 with a readable spec (25 distinct wasm).
+
+Why the other contracts have no readable spec:
+
+| Reason | Contracts |
+|---|---:|
+| the contract runs no wasm (a Stellar Asset Contract), so it has no spec | 5 |
 
 Functions whose arguments a spec named, and how many actions:
 

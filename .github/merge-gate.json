@@ -1,0 +1,12 @@
+{
+  "maintainers": ["ciscokwiz"],
+  "required_checks": [
+    "supply chain scan",
+    "vet and test",
+    "snapshots are reproducible",
+    "modules are tidy"
+  ],
+  "status_context": "auto-merge",
+  "merge_method": "merge",
+  "after_merge": ["ci.yml", "ci-extra.yml"]
+}

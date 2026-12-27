@@ -52,7 +52,8 @@ if a spec ever makes anything `decoded`.
 That is the tool working, not failing. An `opaque` entry is a call to a contract function outside the one
 interface this library knows, the SEP-41 token interface, such as an oracle's `set_price` or a game's
 `plant`. The bytes decoded fine; their meaning is not something the tool can establish, so it shows the
-call and its raw arguments and says it does not know.
+call and its raw arguments and says it does not know. If an entry of yours is `opaque` or `partial` and
+you want to know why, or what to try, see [docs/FAQ.md](docs/FAQ.md#why-is-my-entry-opaque).
 
 Every action it marked `decoded` in these runs is listed in the evidence document and checked against the
 host's own events or ledger state. The last two columns show where that check could not run: on the
@@ -359,6 +360,7 @@ soroauth-explain review --preimage <base64|-> [--payload <hex>]
                  [--network testnet|public|<passphrase>] [--asset CODE:ISSUER]
                  [--json] [--strict]
 soroauth-explain completions --shell bash|zsh|fish
+soroauth-explain version | --version
 ```
 
 - `--entry` takes one authorization entry and `--envelope` a whole transaction envelope (v0, v1 or fee
@@ -376,6 +378,15 @@ soroauth-explain completions --shell bash|zsh|fish
   as it would be without `--rpc`, with a note on stderr. The URL must be `https`; plain `http` is accepted
   only to a loopback IP literal (`127.0.0.0/8` or `[::1]`, not `localhost`), and a redirect is held to the
   same rule. Over plain HTTP anyone on the path could supply the spec that names the arguments.
+
+  **What `--rpc` tells the RPC operator.** For each distinct contract the input calls (at most 64), the
+  tool sends one `getLedgerEntries` request for that contract's instance and, if it runs wasm, one for
+  its code by wasm hash, as JSON `POST`s to the URL given. Nothing else is in the requests: not the entry or
+  envelope, its signer, nonce, expiration or arguments, the network or the candidate assets
+  (`TestCLIRPCDisclosesOnlyContracts` checks this). The operator still learns which contracts you are
+  examining, and when, and sees your IP address as any HTTP server does. For a review you would rather
+  keep private, run your own Soroban RPC and point `--rpc` at it, or leave `--rpc` off: the offline
+  rendering differs only in that arguments stay unnamed.
 - `--strict` exits 3 unless the explanation is `decoded`, for use in a policy check. The rendering is
   still printed.
 - Results go to stdout and diagnostics to stderr. On failure stdout is empty.
@@ -387,7 +398,7 @@ Exit codes, also printed by `soroauth-explain help`:
 <!-- exit-codes -->
 | Code | Meaning |
 |---|---|
-| 0 | success: the explanation, usage or completion script was printed |
+| 0 | success: the explanation, usage, version or completion script was printed |
 | 1 | the input could not be read, decoded or explained; stdout is empty |
 | 2 | usage error: an unknown flag or command, a stray argument, not exactly one of --entry and --envelope, or a malformed --asset, --rpc or --shell; stdout is empty |
 | 3 | --strict was given and the explanation is not decoded; the rendering is still printed |

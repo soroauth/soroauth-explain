@@ -1,0 +1,54 @@
+{
+  "actions": [
+    {
+      "confidence": "decoded",
+      "contract": "CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW",
+      "fields": [
+        {
+          "confidence": "decoded",
+          "name": "contract",
+          "value": "CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW"
+        },
+        {
+          "confidence": "decoded",
+          "name": "function",
+          "value": "transfer"
+        },
+        {
+          "confidence": "decoded",
+          "name": "asset",
+          "value": "SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J"
+        },
+        {
+          "confidence": "decoded",
+          "name": "from",
+          "value": "GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX"
+        },
+        {
+          "confidence": "decoded",
+          "name": "to",
+          "value": "GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6"
+        },
+        {
+          "confidence": "decoded",
+          "name": "amount",
+          "raw": "1000000000",
+          "value": "100.0000000"
+        }
+      ],
+      "function": "transfer",
+      "kind": "token_transfer",
+      "summary": "Transfer 100.0000000 SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6"
+    }
+  ],
+  "address_bound": false,
+  "confidence": "decoded",
+  "network_checked": true,
+  "nonce": 7,
+  "notes": [
+    "This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for."
+  ],
+  "payload": "463e80be7373b222e0e32bc3b2f14578896a7f25c890b16ccfcde79399235222",
+  "preimage_type": "soroban_authorization",
+  "valid_until_ledger": 1000
+}

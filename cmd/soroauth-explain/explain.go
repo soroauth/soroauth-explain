@@ -377,6 +377,12 @@ func fetchSpecs(rpcURL string, contracts []string, stderr io.Writer) explain.Opt
 				// interface. Retrying, or another RPC, would not change that,
 				// so it is worded apart from a failed fetch.
 				fmt.Fprintf(stderr, "soroauth-explain: --rpc: %s publishes no contract spec; its arguments stay unnamed\n", c)
+			case errors.Is(err, spec.ErrMalformed):
+				// The code was fetched and hash-checked, but it or its spec
+				// does not parse. That is neither a failed fetch nor an absent
+				// spec, so it is worded apart from both, and the decode error
+				// is kept so the reader can see what did not parse.
+				fmt.Fprintf(stderr, "soroauth-explain: --rpc: %s publishes code or a contract spec this tool cannot read; its arguments stay unnamed: %v\n", c, err)
 			default:
 				fmt.Fprintf(stderr, "soroauth-explain: --rpc: no spec for %s: %v\n", c, err)
 			}

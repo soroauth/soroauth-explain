@@ -1,0 +1,22 @@
+Signing payload: 463e80be7373b222e0e32bc3b2f14578896a7f25c890b16ccfcde79399235222 [partial]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [partial] Transfer 1000000000 units of the token at CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW from GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6
+      contract = CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW [decoded]
+      function = transfer [decoded]
+      from     = GARCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCEIRCFRVX [decoded]
+      to       = GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6 [decoded]
+      amount   = 1000000000 [partial]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.
+
+Not determined:
+  - The token at CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW is not identified on this network, so its asset and decimal places are unknown; amounts are shown as raw integers in its smallest unit.
+  - The call matches the SEP-41 transfer signature, but a matching signature does not show that the contract at CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW behaves as SEP-41 describes.

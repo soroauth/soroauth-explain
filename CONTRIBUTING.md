@@ -21,9 +21,10 @@ gofmt -l .
 go vet ./...
 go vet -tags live ./...
 go test ./...
+go mod tidy -diff
 ```
 
-`gofmt -l .` must print nothing.
+`gofmt -l .` and `go mod tidy -diff` must print nothing.
 
 The completion tests parse the bash, zsh and fish scripts with each shell. A shell you do not have is
 reported as skipped. CI installs all three and sets `SOROAUTH_REQUIRE_SHELLS=1`, which turns a missing
@@ -35,12 +36,20 @@ SOROAUTH_REQUIRE_SHELLS=1 go test -run Completion ./cmd/soroauth-explain
 
 ## Continuous integration
 
-Pull requests run two checks, both in `.github/workflows/ci.yml`:
+Pull requests run five checks, the ones the ruleset on `main` is meant to require. The first four are
+jobs in `.github/workflows/ci.yml`:
 
+- **supply chain scan**: the malware scan, `scripts/supply-chain-scan.sh`, over the pull request's diff.
 - **vet and test**: gofmt, `go vet` with and without the `live` tag, `go test ./...` with every
-  completion shell required.
+  completion shell required, and the merge gate's own tests.
 - **snapshots are reproducible**: regenerates every snapshot input and rendering and fails if anything
   differs from what is committed.
+- **modules are tidy**: `go mod verify`, `go mod tidy -diff`, and no bubbletea, lipgloss or Vault client
+  in the build graph.
+
+The fifth, **auto-merge**, is set by `.github/workflows/merge-gate.yml` once a maintainer has approved the
+pull request's latest commit and the other four are green; it then merges the pull request. A push after
+the approval needs a new one. See [docs/merge-gate.md](docs/merge-gate.md).
 
 `.github/workflows/ci-extra.yml` runs the live tests against testnet and the public network on push to
 `main` and on demand. It is advisory and never runs on a pull request.

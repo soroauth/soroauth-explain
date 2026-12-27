@@ -191,6 +191,15 @@ var (
 	fromKey    = key(0x22)
 	toKey      = key(0x33)
 	opaqueKey  = key(0x44)
+	issuer12   = key(0x55)
+)
+
+// code12 is a twelve-character asset code, the longest an alphanum-12 asset
+// can carry, so its label exercises the CreditAlphanum12 arm end to end.
+// code12Prefix is its first four characters, a different (alphanum-4) asset.
+const (
+	code12       = "SOROAUTHTEST"
+	code12Prefix = "SORO"
 )
 
 // impostorIssuer issues the asset coded "XLM" whose Stellar Asset Contract
@@ -301,6 +310,21 @@ func builtEntries() ([]snapshot.Entry, error) {
 	}
 	usdcLabel := "USDC:" + usdcIssuer
 
+	issuer12Account, err := strkey.Encode(strkey.VersionByteAccountID, issuer12[:])
+	if err != nil {
+		return nil, err
+	}
+	long, err := xdr.NewCreditAsset(code12, issuer12Account)
+	if err != nil {
+		return nil, err
+	}
+	longSAC, err := sacAddress(long, testnet)
+	if err != nil {
+		return nil, err
+	}
+	longLabel := code12 + ":" + issuer12Account
+	prefixLabel := code12Prefix + ":" + issuer12Account
+
 	cases := []struct {
 		name, how string
 		network   string
@@ -316,6 +340,12 @@ func builtEntries() ([]snapshot.Entry, error) {
 		{"built_usdc_lookalike_with_asset",
 			"transfer on the public-network SAC of USDC:" + impostorIssuer + " (a different issuer), with " + usdcLabel + " as the only candidate",
 			public, []string{usdcLabel}, addressEntry(call(lookalikeSAC, "transfer", transferArgs))},
+		{"built_alphanum12_transfer_with_asset",
+			"transfer on the testnet SAC of the alphanum-12 asset " + longLabel + ", with that asset given as a candidate",
+			testnet, []string{longLabel}, addressEntry(call(longSAC, "transfer", transferArgs))},
+		{"built_alphanum12_transfer_with_prefix_asset",
+			"the same transfer with only " + prefixLabel + " as a candidate: an alphanum-4 asset whose code is the first four characters, from the same issuer, so a different asset",
+			testnet, []string{prefixLabel}, addressEntry(call(longSAC, "transfer", transferArgs))},
 		{"built_impostor_transfer",
 			"transfer(from, to, i128 1000000000) on the testnet Stellar Asset Contract of XLM:" + impostorIssuer + ", an issued asset coded XLM, not the native asset",
 			testnet, nil,
