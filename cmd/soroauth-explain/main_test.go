@@ -1136,3 +1136,28 @@ func TestCLIHelpAfterFlags(t *testing.T) {
 		})
 	}
 }
+
+// TestCLIAgreesWithSnapshotRenderPastDecodeLimit: snapshot.Render and the CLI
+// decode through the same limits, so an input past the depth limit renders as
+// the same refusal in both. TestCLIMatchesSnapshots then accepts such a case
+// if one is committed (issue #57).
+func TestCLIAgreesWithSnapshotRenderPastDecodeLimit(t *testing.T) {
+	deep := entryWithArg(t, nestedVec(maxDecodeDepth))
+	out, err := snapshot.Render(snapshot.Entry{Name: "past_limit", EntryXDR: deep, NetworkPassphrase: network.TestNetworkPassphrase})
+	if err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	refusal := strings.TrimPrefix(strings.TrimSpace(string(out["txt"])), "error: ")
+	if !strings.Contains(refusal, "nesting exceeds the 64-level limit") {
+		t.Fatalf("Render recorded %q, want the decode-limit refusal", refusal)
+	}
+	for _, args := range [][]string{
+		{"--entry", deep, "--network", "testnet"},
+		{"--entry", deep, "--network", "testnet", "--json"},
+	} {
+		stdout, errOut, code := runCLI(t, "", args...)
+		if code != exitError || stdout != "" || !strings.Contains(errOut, refusal) {
+			t.Fatalf("%v: code %d, stdout %q, stderr %q, want %q", args, code, stdout, errOut, refusal)
+		}
+	}
+}
