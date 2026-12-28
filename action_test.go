@@ -21,6 +21,9 @@ var summaryVocabulary = map[string]bool{
 	"token": true, "at": true, "until": true, "ledger": true, "replacing": true,
 	"any": true, "current": true, "allowance": true, "Transfer": true,
 	"spending": true, "Burn": true,
+	// The issuer clause on a SAC transfer (issuer.go).
+	"sender": true, "recipient": true, "is": true, "s": true, "issuer": true,
+	"so": true, "under": true, "CAP": true, "67": true, "it": true,
 	// Spec-named calls (explainNamed).
 	"named": true, "spec": true, "publishes": true,
 	// Uploads, a transaction's own host function (explainHostFunction).

@@ -1,0 +1,19 @@
+Signing payload: f29f2b4b6cbce8af821258da21af5a6794af9f86e43dbc860862775a9ece8a8f [decoded]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [decoded] Transfer 100.0000000 SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J from GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J to GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J
+      contract = CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW [decoded]
+      function = transfer [decoded]
+      asset    = SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J [decoded]
+      from     = GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J [decoded]
+      to       = GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J [decoded]
+      amount   = 100.0000000 (raw 1000000000) [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.

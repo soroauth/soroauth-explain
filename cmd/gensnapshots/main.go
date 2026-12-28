@@ -323,6 +323,10 @@ func builtEntries() ([]snapshot.Entry, error) {
 		return nil, err
 	}
 	longLabel := code12 + ":" + issuer12Account
+	issuerSends := []xdr.ScVal{addr(account(issuer12)), addr(account(toKey)), i128(1000000000)}
+	issuerReceives := []xdr.ScVal{addr(account(fromKey)), addr(account(issuer12)), i128(1000000000)}
+	issuerToItself := []xdr.ScVal{addr(account(issuer12)), addr(account(issuer12)), i128(1000000000)}
+	issuerAllowance := []xdr.ScVal{addr(account(subjectKey)), addr(account(issuer12)), addr(account(toKey)), i128(1000000000)}
 	prefixLabel := code12Prefix + ":" + issuer12Account
 
 	cases := []struct {
@@ -346,6 +350,18 @@ func builtEntries() ([]snapshot.Entry, error) {
 		{"built_alphanum12_transfer_with_prefix_asset",
 			"the same transfer with only " + prefixLabel + " as a candidate: an alphanum-4 asset whose code is the first four characters, from the same issuer, so a different asset",
 			testnet, []string{prefixLabel}, addressEntry(call(longSAC, "transfer", transferArgs))},
+		{"built_sac_transfer_from_issuer",
+			"transfer from the issuer of " + longLabel + " on its testnet SAC, with that asset given as a candidate: CAP-67 makes it a mint",
+			testnet, []string{longLabel}, addressEntry(call(longSAC, "transfer", issuerSends))},
+		{"built_sac_transfer_to_issuer",
+			"transfer to the issuer of " + longLabel + " on its testnet SAC, with that asset given as a candidate: CAP-67 makes it a burn",
+			testnet, []string{longLabel}, addressEntry(call(longSAC, "transfer", issuerReceives))},
+		{"built_sac_transfer_issuer_to_itself",
+			"transfer from the issuer of " + longLabel + " to itself on its testnet SAC: the host checks sender equal to recipient first, so it is an ordinary transfer",
+			testnet, []string{longLabel}, addressEntry(call(longSAC, "transfer", issuerToItself))},
+		{"built_sac_transfer_from_issuer_allowance",
+			"transfer_from spending an allowance on the issuer of " + longLabel + " on its testnet SAC: CAP-67 makes it a mint",
+			testnet, []string{longLabel}, addressEntry(call(longSAC, "transfer_from", issuerAllowance))},
 		{"built_impostor_transfer",
 			"transfer(from, to, i128 1000000000) on the testnet Stellar Asset Contract of XLM:" + impostorIssuer + ", an issued asset coded XLM, not the native asset",
 			testnet, nil,

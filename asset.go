@@ -84,8 +84,16 @@ func checkAssetArm(a xdr.Asset) error {
 // An empty passphrase, a candidate that cannot be derived, or a code that is
 // not plain ASCII letters and digits yields no label.
 func AssetLabel(contract string, networkPassphrase string, candidates []xdr.Asset) (string, bool) {
+	_, label, ok := derivedSACAsset(contract, networkPassphrase, candidates)
+	return label, ok
+}
+
+// derivedSACAsset is AssetLabel that also returns the candidate the contract
+// derives from, so a caller can read the asset's issuer from the asset itself
+// rather than by parsing the label back apart.
+func derivedSACAsset(contract string, networkPassphrase string, candidates []xdr.Asset) (xdr.Asset, string, bool) {
 	if networkPassphrase == "" {
-		return "", false
+		return xdr.Asset{}, "", false
 	}
 	for i := range candidates {
 		id, err := SACContractID(candidates[i], networkPassphrase)
@@ -95,9 +103,13 @@ func AssetLabel(contract string, networkPassphrase string, candidates []xdr.Asse
 		if id != contract {
 			continue
 		}
-		return canonicalAssetLabel(candidates[i])
+		label, ok := canonicalAssetLabel(candidates[i])
+		if !ok {
+			return xdr.Asset{}, "", false
+		}
+		return candidates[i], label, true
 	}
-	return "", false
+	return xdr.Asset{}, "", false
 }
 
 // canonicalAssetLabel mirrors xdr.Asset.StringCanonical but returns false

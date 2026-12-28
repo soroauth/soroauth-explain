@@ -7,7 +7,7 @@ Inputs are copied from soroauth-go's golden vectors at the version `go.mod` pins
 `cmd/gensnapshots`, or taken from a recorded live run; the source column says which.
 `refused` means `Explain` returned an error, which the snapshot records.
 
-44 cases.
+48 cases.
 
 | Case | Confidence | Network | Candidate assets | Source |
 |---|---|---|---|---|
@@ -18,6 +18,10 @@ Inputs are copied from soroauth-go's golden vectors at the version `go.mod` pins
 | `built_hundred_arguments` | opaque | testnet | none | built by cmd/gensnapshots: a call with 100 u32 arguments |
 | `built_impostor_transfer` | partial | testnet | none | built by cmd/gensnapshots: transfer(from, to, i128 1000000000) on the testnet Stellar Asset Contract of XLM:GAHKEAKBDDC467S3PFXPROVU6SBPQXDEWLUUTCPIIGD5MIO3KRRWS5HV, an issued asset coded XLM, not the native asset |
 | `built_native_sac_transfer` | decoded | testnet | none | built by cmd/gensnapshots: the same transfer on the testnet native Stellar Asset Contract: the positive control for the impostor case |
+| `built_sac_transfer_from_issuer` | decoded | testnet | `SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J` | built by cmd/gensnapshots: transfer from the issuer of SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J on its testnet SAC, with that asset given as a candidate: CAP-67 makes it a mint |
+| `built_sac_transfer_from_issuer_allowance` | decoded | testnet | `SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J` | built by cmd/gensnapshots: transfer_from spending an allowance on the issuer of SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J on its testnet SAC: CAP-67 makes it a mint |
+| `built_sac_transfer_issuer_to_itself` | decoded | testnet | `SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J` | built by cmd/gensnapshots: transfer from the issuer of SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J to itself on its testnet SAC: the host checks sender equal to recipient first, so it is an ordinary transfer |
+| `built_sac_transfer_to_issuer` | decoded | testnet | `SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J` | built by cmd/gensnapshots: transfer to the issuer of SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J on its testnet SAC, with that asset given as a candidate: CAP-67 makes it a burn |
 | `built_source_account` | opaque | testnet | none | built by cmd/gensnapshots: a source-account entry over the unknown-function call; soroauth-go's vectors carry no source-account entry |
 | `built_unknown_function` | opaque | testnet | none | built by cmd/gensnapshots: do_thing(address, i128, bytes) on an arbitrary contract |
 | `built_usdc_lookalike_with_asset` | partial | public | `USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN` | built by cmd/gensnapshots: transfer on the public-network SAC of USDC:GAHKEAKBDDC467S3PFXPROVU6SBPQXDEWLUUTCPIIGD5MIO3KRRWS5HV (a different issuer), with USDC:GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN as the only candidate |
