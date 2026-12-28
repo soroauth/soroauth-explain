@@ -1,0 +1,20 @@
+Signing payload: 07c8caa232f49219ba91f6bf0019203a406e8e8d4163f0f508e882d129c26136 [decoded]
+  matches preimage:   yes
+  preimage type:      soroban_authorization
+  bound to address:   no (legacy payload)
+  network checked:    yes
+  nonce:              7
+  valid until ledger: 1000
+
+Signing this authorizes:
+  [decoded] Transfer 100.0000000 SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J from GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J to GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6; the sender is the asset's issuer, so under CAP-67 it is a mint
+      contract      = CCH4IO2HEBCA47HE6J2UWONDZBVAPCVROCCYUU27PA46Z44TICEHXFTW [decoded]
+      function      = transfer [decoded]
+      asset         = SOROAUTHTEST:GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J [decoded]
+      from          = GBKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKVKK3J [decoded]
+      to            = GAZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTGMZTHCM6 [decoded]
+      amount        = 100.0000000 (raw 1000000000) [decoded]
+      issuer_effect = mint [decoded]
+
+About this payload:
+  - This payload uses the legacy format, which does not name the signing address, so this review cannot show which account it authorizes for.

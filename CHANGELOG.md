@@ -12,6 +12,14 @@ a breaking change and is listed here as one.
 
 ### Added
 
+- A decoded `transfer` or `transfer_from` on an issued asset's Stellar Asset Contract whose sender or
+  recipient is the asset's issuer now says so: the action gains an `issuer_effect` field (`mint` or `burn`)
+  and its summary ends "; the sender is the asset's issuer, so under CAP-67 it is a mint" (or
+  "the recipient …, a burn"). The checks follow the host's order (rs-soroban-env `event.rs:47-65` at
+  f5a9fb79): a transfer from the issuer to itself is an ordinary transfer. The issuer comes from the asset
+  the contract's ID derives from, so nothing changes for an unidentified token, the native asset, or a call
+  that is not decoded. Kind and confidence are unchanged. For wallets matching on `render.JSON`, this adds a
+  field to `fields` and changes `summary`; no field is renamed or removed. Fixes #5.
 - `docs/FAQ.md` answers "Why is my entry opaque?" and the questions next to it: what else makes an action
   opaque, why `--rpc` can name arguments but never makes a call `decoded`, why a token transfer is
   `partial` and which flags to check, how confidence floors over a call tree, and what `--strict`

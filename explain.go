@@ -426,10 +426,10 @@ func (w *walker) explainContractFn(fn xdr.InvokeContractArgs, depth int, o optio
 	// Contract ID it is, on the caller's network. Without WithNetwork there
 	// is nothing to derive, and so no label.
 	candidates := append([]xdr.Asset{xdr.MustNewNativeAsset()}, o.assets...)
-	label, isSAC := AssetLabel(contract, o.network, candidates)
+	asset, label, isSAC := derivedSACAsset(contract, o.network, candidates)
 
 	if sig, ok := registry.Lookup(name, fn.Args); ok && fnField.Confidence == ConfidenceDecoded {
-		return w.explainKnown(sig, contract, label, isSAC, fn.Args, depth, o)
+		return w.explainKnown(sig, contract, asset, label, isSAC, fn.Args, depth, o)
 	}
 
 	if s, ok := o.specs[contract]; ok && fnField.Confidence == ConfidenceDecoded {
@@ -580,7 +580,10 @@ func (w *walker) explainCreateContract(pre xdr.ContractIdPreimage, exe xdr.Contr
 // contract the asset and decimals are unknown and a matching signature does
 // not show the contract behaves as the interface describes, so amounts stay
 // raw integers and the action is at most partial.
-func (w *walker) explainKnown(sig interfaces.Signature, contract, label string, isSAC bool, args []xdr.ScVal, depth int, o options) (Action, []string, error) {
+//
+// On a Stellar Asset Contract, a transfer whose sender or recipient is the
+// asset's issuer is also marked as the mint or burn it is (see issuerEffect).
+func (w *walker) explainKnown(sig interfaces.Signature, contract string, asset xdr.Asset, label string, isSAC bool, args []xdr.ScVal, depth int, o options) (Action, []string, error) {
 	fields := []Field{
 		{Name: "contract", Value: contract, Confidence: ConfidenceDecoded},
 		{Name: "function", Value: sig.Function, Confidence: ConfidenceDecoded},
@@ -625,6 +628,16 @@ func (w *walker) explainKnown(sig interfaces.Signature, contract, label string, 
 		}
 		conf = Floor(conf, f.Confidence)
 		fields = append(fields, f)
+	}
+
+	// Only a decoded transfer says it mints or burns: on anything less, a
+	// sender or recipient is not fully rendered, and the clause would name a
+	// role for an address the reader cannot see.
+	if isSAC && conf == ConfidenceDecoded {
+		if effect, clause := issuerEffect(sig, asset, args); effect != "" {
+			fields = append(fields, Field{Name: "issuer_effect", Value: effect, Confidence: ConfidenceDecoded})
+			template += clause
+		}
 	}
 
 	if !isSAC {
