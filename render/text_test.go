@@ -155,3 +155,18 @@ func TestRenderDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// TestTextNotes: every note is listed under "About this entry", before the
+// reasons, and an explanation without notes has no such section.
+func TestTextNotes(t *testing.T) {
+	exp := sample()
+	if strings.Contains(Text(exp), "About this entry:") {
+		t.Fatal("a rendering with no notes has an About this entry section")
+	}
+	exp.Notes = []string{"first note", "second note"}
+	got := Text(exp)
+	want := "\nAbout this entry:\n  - first note\n  - second note\n\nNot determined:\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("got\n%s\nwant it to contain\n%s", got, want)
+	}
+}

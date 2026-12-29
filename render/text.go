@@ -17,8 +17,9 @@ import (
 // Text renders an Explanation for a person to read.
 //
 // Confidence is shown on every node: the explanation, every action, every
-// field and every delegate. No opaque node is omitted or collapsed, and the
-// "Not determined" section lists every sentence in Unexplained.
+// field and every delegate. No opaque node is omitted or collapsed, the
+// "About this entry" section lists every note, and the "Not determined"
+// section lists every sentence in Unexplained.
 func Text(exp explain.Explanation) string {
 	var b strings.Builder
 	writeExplanation(&b, exp, true)
@@ -107,6 +108,13 @@ func writeExplanation(b *strings.Builder, exp explain.Explanation, notes bool) {
 	if len(exp.Delegates) > 0 {
 		b.WriteString("\nDelegates (each signs the same payload as the entry, CAP-71-01):\n")
 		writeDelegates(b, exp.Delegates, 1)
+	}
+
+	if len(exp.Notes) > 0 {
+		b.WriteString("\nAbout this entry:\n")
+		for _, s := range exp.Notes {
+			b.WriteString("  - " + s + "\n")
+		}
 	}
 
 	if notes && len(exp.Unexplained) > 0 {
