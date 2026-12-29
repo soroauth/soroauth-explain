@@ -42,8 +42,8 @@ const (
 // Actions, Confidence and Unexplained are produced by the same walk Explain
 // uses, so a review of an entry's preimage says exactly what Explain says
 // about the entry's invocation tree. Notes holds what is specific to the
-// payload (the network check and, for the legacy format, the missing
-// address); it never raises Confidence.
+// payload (the network check, an expiration ledger of zero and, for the
+// legacy format, the missing address); it never raises Confidence.
 type Review struct {
 	Payload          string     `json:"payload"`
 	PreimageType     string     `json:"preimage_type"`
@@ -120,6 +120,10 @@ func ExplainPreimage(preimage xdr.HashIdPreimage, payload [32]byte, opts ...Opti
 
 	default:
 		return Review{}, fmt.Errorf("explain: explain preimage: envelope type %d: %w", int32(preimage.Type), ErrNotAuthorizationPreimage)
+	}
+
+	if r.ValidUntilLedger == 0 {
+		r.Notes = append(r.Notes, ExpirationZeroNote)
 	}
 
 	got, err := payloadOf(preimage)

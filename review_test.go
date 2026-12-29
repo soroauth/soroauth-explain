@@ -389,3 +389,38 @@ func hasNote(notes []string, part string) bool {
 	}
 	return false
 }
+
+// TestExplainPreimageExpirationZeroNote: a signing payload with expiration 0
+// carries the same note an entry does, and one with any other expiration
+// does not.
+func TestExplainPreimageExpirationZeroNote(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		valid    uint32
+		wantNote bool
+	}{
+		{"expiration 0", 0, true},
+		{"expiration 1", 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// soroauth.Preimage refuses expiration 0, so set it on the
+			// built preimage. The payload is recomputed over the result.
+			pre, _, err := preimageFor(t, nativeTransfer(t), network.TestNetworkPassphrase)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pre.SorobanAuthorization.SignatureExpirationLedger = xdr.Uint32(tc.valid)
+			payload, err := soroauth.Payload(pre)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rev, err := explain.ExplainPreimage(pre, payload, explain.WithNetwork(network.TestNetworkPassphrase))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := hasNote(rev.Notes, explain.ExpirationZeroNote); got != tc.wantNote {
+				t.Errorf("notes = %q, want the expiration note: %v", rev.Notes, tc.wantNote)
+			}
+		})
+	}
+}

@@ -26,6 +26,9 @@ Authorizes:
           arguments = 1 [decoded]
           arg[0]    = u32(1) [decoded]
 
+About this entry:
+  - The expiration ledger is 0. The host treats an authorization as expired once the ledger sequence is greater than its expiration ledger, so 0 does not mean it never expires: it is already past at every ledger after ledger 0.
+
 Not determined:
   - The function swap on CA2GWZB4O7LIPISULUNERN4GCUNMVZP7VIHLLL3A6XDPHI7QD6VNCMEV is not interpreted by this library; its 1 argument is shown as a raw value.
   - The function approve on CCEYJ3L56RXY4TDBUXJWREKLVME5FO225BAN4YERVYQY7V7RIDQ3F2I6 is not interpreted by this library; its 1 argument is shown as a raw value.

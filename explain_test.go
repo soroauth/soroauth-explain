@@ -1064,3 +1064,44 @@ func TestExplainNamedCarriesValueNotes(t *testing.T) {
 		t.Fatalf("the value's note did not reach Unexplained: %q", exp.Unexplained)
 	}
 }
+
+// TestExplainExpirationZeroNote: an address-credentials entry whose
+// expiration ledger is 0 says what 0 means, and nothing else does. The
+// source-account arm carries no expiration, so its zero is not the same fact
+// and gets no note. A note never moves confidence.
+func TestExplainExpirationZeroNote(t *testing.T) {
+	call := callInvocation(contractAddress(testContractKey), "do_thing", []xdr.ScVal{u32Val(1)})
+	zeroAddress := addressEntry(call)
+	zeroAddress.Credentials.Address.SignatureExpirationLedger = 0
+	zeroDelegates := delegatesEntry(call)
+	zeroDelegates.Credentials.AddressWithDelegates.AddressCredentials.SignatureExpirationLedger = 0
+
+	tests := []struct {
+		name     string
+		entry    xdr.SorobanAuthorizationEntry
+		wantNote bool
+	}{
+		{"address arm, expiration 0", zeroAddress, true},
+		{"address arm, expiration 1234567", addressEntry(call), false},
+		{"delegates arm, expiration 0", zeroDelegates, true},
+		{"delegates arm, expiration 99", delegatesEntry(call), false},
+		{"source account", sourceAccountEntry(call), false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			exp := explainChecked(t, tc.entry)
+			got := len(exp.Notes) == 1 && exp.Notes[0] == ExpirationZeroNote
+			if got != tc.wantNote || (!tc.wantNote && len(exp.Notes) != 0) {
+				t.Errorf("notes = %q, want the expiration note: %v", exp.Notes, tc.wantNote)
+			}
+			if exp.Confidence != ConfidenceOpaque {
+				t.Errorf("confidence = %s, want opaque: a note must not move it", exp.Confidence)
+			}
+			for i := range exp.Delegates {
+				if len(exp.Delegates[i].Notes) != 0 {
+					t.Errorf("delegate %d carries notes %q; a delegate has no expiration of its own", i, exp.Delegates[i].Notes)
+				}
+			}
+		})
+	}
+}

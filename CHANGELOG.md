@@ -12,6 +12,13 @@ a breaking change and is listed here as one.
 
 ### Added
 
+- An authorization entry, or a signing payload under `review`, whose expiration ledger is 0 now carries a
+  note saying what 0 means: the host treats an authorization as expired once the ledger sequence is greater
+  than its expiration ledger (rs-soroban-env `soroban-env-host/src/auth.rs:2661-2669`), so 0 is not "no
+  expiry". The note is `explain.ExpirationZeroNote`, in the new `Explanation.Notes` field (JSON `notes`,
+  omitted when empty) and in `Review.Notes`; the text rendering lists it under "About this entry". It never
+  changes confidence. The source-account arm carries no expiration and gets no note. Nine snapshots of
+  soroauth-go's unsigned and pre-wrap vectors gain the note. Fixes #6.
 - `docs/FAQ.md` answers "Why is my entry opaque?" and the questions next to it: what else makes an action
   opaque, why `--rpc` can name arguments but never makes a call `decoded`, why a token transfer is
   `partial` and which flags to check, how confidence floors over a call tree, and what `--strict`

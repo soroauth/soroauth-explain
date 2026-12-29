@@ -42,6 +42,11 @@ const CredentialTypeDelegate = "delegate"
 // Confidence is the floor across every action and every delegate. Whenever
 // Confidence is not ConfidenceDecoded, Unexplained says, in plain sentences,
 // what could not be determined; it is the text a wallet shows in a warning.
+//
+// Notes holds facts about the entry itself that a reader should see beside
+// its fields, each derived from the bytes, such as an expiration ledger of
+// zero (see ExpirationZeroNote). A note never changes Confidence, and it is
+// never a substitute for an Unexplained sentence.
 type Explanation struct {
 	Subject          string        `json:"subject,omitempty"`
 	CredentialType   string        `json:"credential_type"`
@@ -53,7 +58,27 @@ type Explanation struct {
 	Actions          []Action      `json:"actions"`
 	Delegates        []Explanation `json:"delegates,omitempty"`
 	Unexplained      []string      `json:"unexplained,omitempty"`
+	Notes            []string      `json:"notes,omitempty"`
 }
+
+// ExpirationZeroNote is the note an entry or signing payload carries when its
+// signature expiration ledger is 0.
+//
+// Zero is not "no expiry". The host compares the current ledger sequence with
+// the entry's expiration and refuses the entry once the sequence is greater:
+// rs-soroban-env soroban-env-host/src/auth.rs:2661-2669, in
+// verify_and_consume_nonce, `if ledger_seq > *live_until_ledger` returns
+// "signature has expired" (read at 112b5847f481773021267c94f099490ecb10df28,
+// 2026-12-29). The value it compares is the credentials'
+// signature_expiration_ledger, for every address arm (auth.rs:2431-2456).
+// soroauth-go v0.1.0 refuses to sign with an expiration of zero for the same
+// reason (errors.go:84-90).
+//
+// The note describes the value in the entry; it does not say what any
+// transaction carrying the entry will do. An entry soroauth-go has not yet
+// signed usually carries zero because no expiration has been set, and the
+// note is just as true of it.
+const ExpirationZeroNote = "The expiration ledger is 0. The host treats an authorization as expired once the ledger sequence is greater than its expiration ledger, so 0 does not mean it never expires: it is already past at every ledger after ledger 0."
 
 // Option configures Explain.
 type Option func(*options)
@@ -187,6 +212,11 @@ func explainEntry(entry xdr.SorobanAuthorizationEntry, o options, w *walker) (Ex
 		ValidUntilLedger: info.ValidUntilLedger,
 		Signed:           info.TopLevelSigned,
 		Actions:          []Action{},
+	}
+	// The source-account arm carries no expiration of its own; Inspect
+	// reports zero for it, which is not the address arms' zero.
+	if info.CredentialType != soroauth.CredentialTypeSourceAccount && info.ValidUntilLedger == 0 {
+		exp.Notes = []string{ExpirationZeroNote}
 	}
 	root, notes, err := w.explainInvocation(entry.RootInvocation, 1, o)
 	if err != nil {

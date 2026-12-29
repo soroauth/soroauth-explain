@@ -94,6 +94,9 @@
   "confidence": "opaque",
   "credential_type": "address_v2",
   "nonce": 1234567890123456789,
+  "notes": [
+    "The expiration ledger is 0. The host treats an authorization as expired once the ledger sequence is greater than its expiration ledger, so 0 does not mean it never expires: it is already past at every ledger after ledger 0."
+  ],
   "signed": false,
   "subject": "GC33NWBJFXQSQMD3AMHTFEFT36IH5ZBG24L5RZMQGKO2SPBTVB74VZI5",
   "unexplained": [
