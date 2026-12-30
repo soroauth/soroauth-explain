@@ -12,6 +12,11 @@ a breaking change and is listed here as one.
 
 ### Added
 
+- `interfaces.CAP46Admin`: the Stellar Asset Contract admin interface (`set_admin`, `set_authorized`,
+  `mint`, `clawback`) from CAP-46-6, compared parameter by parameter with the CAP's verbatim text in
+  `interfaces/testdata/cap-0046-06-admin-interface.rs`, and `interfaces.ArgBool` for `set_authorized`'s
+  flag. The signatures are data only: they are not in `interfaces.Default`, so no rendering changes and
+  every admin call still renders as a function this library does not interpret. Fixes #4.
 - `docs/FAQ.md` answers "Why is my entry opaque?" and the questions next to it: what else makes an action
   opaque, why `--rpc` can name arguments but never makes a call `decoded`, why a token transfer is
   `partial` and which flags to check, how confidence floors over a call tree, and what `--strict`

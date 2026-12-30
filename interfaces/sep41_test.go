@@ -11,7 +11,14 @@ import (
 // verbatim SEP-41 trait in testdata into name -> params.
 func sepFunctions(t testing.TB) map[string][][2]string {
 	t.Helper()
-	raw, err := os.ReadFile("testdata/sep-0041-interface.rs")
+	return rustFunctions(t, "testdata/sep-0041-interface.rs")
+}
+
+// rustFunctions parses every `fn name(env: Env, arg: Type, ...)` line of a
+// verbatim interface text in testdata into name -> params.
+func rustFunctions(t testing.TB, path string) map[string][][2]string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,6 +48,7 @@ var sepType = map[string]ArgType{
 	"MuxedAddress": ArgMuxedAddress,
 	"i128":         ArgAmount,
 	"u32":          ArgLedger,
+	"bool":         ArgBool,
 }
 
 // TestSEP41MatchesTheSEP compares every registered signature, parameter by

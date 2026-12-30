@@ -33,6 +33,9 @@ const (
 
 	// ArgLedger is an ScvU32 ledger sequence number.
 	ArgLedger
+
+	// ArgBool is an ScvBool. CAP-46-6's set_authorized takes one.
+	ArgBool
 )
 
 // Param is one named argument of a signature.
@@ -104,6 +107,8 @@ func typeMatches(t ArgType, v xdr.ScVal) bool {
 		return v.Type == xdr.ScValTypeScvI128 && v.I128 != nil
 	case ArgLedger:
 		return v.Type == xdr.ScValTypeScvU32 && v.U32 != nil
+	case ArgBool:
+		return v.Type == xdr.ScValTypeScvBool && v.B != nil
 	}
 	return false
 }
