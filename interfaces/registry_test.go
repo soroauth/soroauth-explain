@@ -88,7 +88,7 @@ func TestUnknownArgTypeMatchesNothing(t *testing.T) {
 		"u32":     u32Val(),
 		"void":    {Type: xdr.ScValTypeScvVoid},
 	}
-	for _, typ := range []ArgType{0, ArgLedger + 1, -1} {
+	for _, typ := range []ArgType{0, ArgBool + 1, -1} {
 		for name, v := range values {
 			if typeMatches(typ, v) {
 				t.Errorf("type %d matched a %s value", typ, name)
