@@ -365,13 +365,21 @@ func fetchSpecs(rpcURL string, contracts []string, stderr io.Writer) explain.Opt
 	defer cancel()
 	r := spec.RPC{URL: rpcURL, Client: rpcClient()}
 	specs := map[string]spec.Spec{}
+	reported, unlisted := 0, 0
 	for _, c := range contracts {
 		s, err := r.Spec(ctx, c)
 		if err != nil {
-			switch {
-			case errors.Is(err, spec.ErrNotWasm):
+			if errors.Is(err, spec.ErrNotWasm) {
 				// A built-in contract such as a Stellar Asset Contract has no
 				// wasm and so no spec; that is expected, not a failure.
+				continue
+			}
+			if reported == maxReportedFetchFailures {
+				unlisted++
+				continue
+			}
+			reported++
+			switch {
 			case errors.Is(err, spec.ErrNoSpec):
 				// The code was fetched and hash-checked, and it declares no
 				// interface. Retrying, or another RPC, would not change that,
@@ -390,8 +398,28 @@ func fetchSpecs(rpcURL string, contracts []string, stderr io.Writer) explain.Opt
 		}
 		specs[c] = s
 	}
+	if unlisted > 0 {
+		// The rendering on stdout still shows every call; only the reason
+		// each one stayed unnamed goes unlisted, and the count says so.
+		noun, verb := "contracts have", "are"
+		if unlisted == 1 {
+			noun, verb = "contract has", "is"
+		}
+		fmt.Fprintf(stderr, "soroauth-explain: --rpc: %d more %s no usable spec and %s not listed; their arguments stay unnamed\n", unlisted, noun, verb)
+	}
 	return explain.WithSpecs(specs)
 }
+
+// maxReportedFetchFailures bounds how many contracts --rpc reports by name
+// on stderr as having no usable spec. The rest are counted on one line, so
+// an input calling 64 unreadable contracts, or an RPC that is down, prints
+// 9 lines rather than 64 (backlog item 139).
+//
+// Measured 2026-12-31 over the recorded live samples (testdata/live
+// testnet.json and public.json, 961 entries, spec.Contracts per entry): the
+// most distinct contracts any one entry calls is 5 (testnet 3, public 5). 8
+// sits above that, so no recorded real entry loses a line to the cap.
+const maxReportedFetchFailures = 8
 
 // maxEnvelopeContracts bounds how many contracts --rpc looks up for one
 // envelope, so a transaction naming many contracts cannot turn into

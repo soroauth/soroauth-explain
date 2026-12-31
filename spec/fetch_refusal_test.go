@@ -3,6 +3,7 @@ package spec
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -254,6 +255,50 @@ func TestRPCRefusesEntryForAnotherKey(t *testing.T) {
 			}
 			if f.requests != 1 {
 				t.Fatalf("%d requests, want 1: the code must not be fetched for a wrong instance", f.requests)
+			}
+		})
+	}
+}
+
+// TestRPCErrorMessageIsBoundedAndEscaped: an RPC's own error message reaches
+// the CLI's stderr through Wasm's error, so a hostile or broken RPC must not
+// be able to put a terminal escape sequence there, or fill stderr with up to
+// maxResponseBytes of text. The message is quoted, cut to
+// maxRPCMessageBytes, and the cut is said.
+func TestRPCErrorMessageIsBoundedAndEscaped(t *testing.T) {
+	tests := map[string]struct {
+		msg  string
+		want string // the whole error text after "rpc error: "
+	}{
+		"plain":           {"boom", `"boom"`},
+		"escape_sequence": {"\x1b[2J\x1b[Hsoroauth-explain: decoded\nok", `"\x1b[2J\x1b[Hsoroauth-explain: decoded\nok"`},
+		"at_bound":        {strings.Repeat("a", maxRPCMessageBytes), `"` + strings.Repeat("a", maxRPCMessageBytes) + `"`},
+		"past_bound": {strings.Repeat("a", maxRPCMessageBytes) + strings.Repeat("b", 10000),
+			`"` + strings.Repeat("a", maxRPCMessageBytes) + `" (cut from 10256 bytes)`},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := &fakeRPC{entries: map[string]xdr.LedgerEntryData{}, raw: map[string]string{}}
+			c, addr := contractAddr(t, 1)
+			body, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "error": map[string]any{"code": -32600, "message": tt.msg}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			rawFor(t, f, instanceKey(addr), string(body))
+			srv := httptest.NewServer(f)
+			defer srv.Close()
+			_, err = RPC{URL: srv.URL}.Wasm(context.Background(), c)
+			if err == nil {
+				t.Fatal("an RPC error yielded code")
+			}
+			msg := err.Error()
+			if _, got, ok := strings.Cut(msg, "rpc error: "); !ok || got != tt.want {
+				t.Fatalf("err = %q, want it to end \"rpc error: %s\"", msg, tt.want)
+			}
+			for _, r := range msg {
+				if r < 0x20 || r == 0x7f {
+					t.Fatalf("err carries control rune %U: %q", r, msg)
+				}
 			}
 		})
 	}

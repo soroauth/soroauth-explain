@@ -163,7 +163,7 @@ func TestRPCSpec(t *testing.T) {
 		"nospec":    {c["nospec"], "no contract spec section", ErrNoSpec},
 		"tampered":  {c["tampered"], "does not hash to the instance's wasm hash", nil},
 		"missing":   {c["missing"], "returned 0 entries", nil},
-		"rpc_error": {c["rpc_error"], "rpc error: boom", nil},
+		"rpc_error": {c["rpc_error"], `rpc error: "boom"`, nil},
 		"huge":      {c["huge"], "rpc response over", nil},
 		"not_c":     {"GAAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQCAIBAEAQDZ7H", "not a contract address", nil},
 	}
