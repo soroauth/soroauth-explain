@@ -41,6 +41,15 @@ a breaking change and is listed here as one.
 
 ### Changed
 
+- CLI `--rpc`: at most 8 contracts are reported by name on stderr as having no usable spec. Any more are
+  counted on one line ("N more contracts have no usable spec and are not listed"). Before, an input calling
+  64 contracts with an unreachable RPC printed 64 lines. Every contract is still looked up, and stdout does
+  not change. The highest number of contracts in one recorded live entry is 5 (961 entries), so no
+  recorded entry is affected. (Backlog item 139.)
+- `spec.RPC`: an error message sent by the RPC is now quoted (`rpc error: "…"`) and cut to 256 bytes, with
+  the original length given. Before, it was printed verbatim. A control character or terminal escape
+  sequence in it reached the CLI's stderr as is, and the message could be up to the RPC response size
+  limit. A caller matching the unquoted `rpc error: <message>` text has to match the quoted form now.
 - CLI `--rpc` requires `https`. Plain `http` is accepted only to a loopback IP literal (`127.0.0.0/8` or
   `[::1]`), and redirects are held to the same rule. Before, any `http://` URL was accepted, so anyone on
   the path could supply the spec that names an entry's arguments. A command that passed a non-loopback

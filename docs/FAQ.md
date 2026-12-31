@@ -107,15 +107,19 @@ Not determined:
   - The argument names of set_price on CAAL5BZAQ3W2G5CZX4HVLWNQIJISQ62ZNXXYCX2LONG4FFLRRYEYONZC come from the spec the contract publishes. They are the names of the function's parameters; a contract can authorize different arguments from those it is called with, so a name may not describe the value beside it. A name also says nothing about what the contract does with a value, so the call is not interpreted.
 ```
 
-Some calls stay unnamed even with `--rpc`. The CLI prints a note on stderr for each such contract
-(`cmd/soroauth-explain/explain.go`), and the rendering on stdout is the one without `--rpc`:
+Some calls stay unnamed even with `--rpc`. The CLI prints a note on stderr for each such contract, up to
+8 of them, then one line counting the rest (`maxReportedFetchFailures` in
+`cmd/soroauth-explain/explain.go`). The rendering on stdout is the one without `--rpc`, and it shows every
+call whether or not its note was printed:
 
 - **A Stellar Asset Contract runs no wasm, so it has no spec.** This is expected, so the CLI prints no note
   for it (`spec.ErrNotWasm`). Its SEP-41 functions are already interpreted by the registry. Its other
   functions stay opaque.
 - **A wasm contract without a `contractspecv0` section** gets
   `<contract> publishes no contract spec; its arguments stay unnamed` (`spec.ErrNoSpec`).
-- **A failed fetch** gets `no spec for <contract>: <error>`. A retry, or another RPC, may succeed.
+- **A failed fetch** gets `no spec for <contract>: <error>`. A retry, or another RPC, may succeed. When
+  the error is the RPC's own message, it is quoted, so a control character in it prints escaped, and cut
+  to 256 bytes with the original length given (`rpcMessage` in `spec/fetch.go`).
 - **A spec that declares the function with different arguments from the call** is not used. The
   rendering says so in a sentence under "Not determined". A spec that would name none of the arguments
   is not used either (`namesAny` in `explain.go`).
