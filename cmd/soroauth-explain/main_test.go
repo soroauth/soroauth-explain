@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -1132,6 +1133,91 @@ func TestCLIHelpAfterFlags(t *testing.T) {
 			out, errOut, code := runCLI(t, "", "--json", "--entry", e.EntryXDR, h)
 			if code != exitOK || out != "" || !strings.Contains(errOut, "--entry") {
 				t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
+			}
+		})
+	}
+}
+
+// entryCallingContracts is a source-account entry whose root and
+// sub-invocations call n distinct contracts, each with no arguments.
+func entryCallingContracts(t testing.TB, n int) string {
+	t.Helper()
+	call := func(i int) xdr.SorobanAuthorizedInvocation {
+		id := xdr.ContractId{byte(i + 1), 0xee}
+		return xdr.SorobanAuthorizedInvocation{Function: xdr.SorobanAuthorizedFunction{
+			Type: xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeContractFn,
+			ContractFn: &xdr.InvokeContractArgs{
+				ContractAddress: xdr.ScAddress{Type: xdr.ScAddressTypeScAddressTypeContract, ContractId: &id},
+				FunctionName:    "f",
+			},
+		}}
+	}
+	root := call(0)
+	for i := 1; i < n; i++ {
+		root.SubInvocations = append(root.SubInvocations, call(i))
+	}
+	b64, err := xdr.MarshalBase64(xdr.SorobanAuthorizationEntry{
+		Credentials:    xdr.SorobanCredentials{Type: xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount},
+		RootInvocation: root,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b64
+}
+
+// TestCLIRPCFailuresBounded: --rpc names at most maxReportedFetchFailures
+// contracts on stderr as having no usable spec, and counts the rest on one
+// line, so an RPC that is down does not print a line per contract (backlog
+// item 139). Every contract is still looked up and still shown on stdout,
+// which is the offline rendering exactly.
+func TestCLIRPCFailuresBounded(t *testing.T) {
+	tests := map[string]struct {
+		contracts int
+		summary   string // the last stderr line, or "" for none
+	}{
+		"one":          {1, ""},
+		"at_cap":       {maxReportedFetchFailures, ""},
+		"one_past_cap": {maxReportedFetchFailures + 1, "soroauth-explain: --rpc: 1 more contract has no usable spec and is not listed; their arguments stay unnamed"},
+		"spec_contracts_bound": {64, fmt.Sprintf("soroauth-explain: --rpc: %d more contracts have no usable spec and are not listed; their arguments stay unnamed",
+			64-maxReportedFetchFailures)},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			b64 := entryCallingContracts(t, tt.contracts)
+			offline, _, code := runCLI(t, "", "--entry", b64)
+			if code != exitNotDecoded && code != exitOK {
+				t.Fatalf("offline code %d", code)
+			}
+			f := newFakeRPC(t, nil)
+			f.fail = true
+			srv := httptest.NewServer(f)
+			defer srv.Close()
+			out, errOut, code := runCLI(t, "", "--entry", b64, "--rpc", srv.URL)
+			if code != exitOK || out != offline {
+				t.Fatalf("code %d, stdout differs from offline:\n%s\nwant\n%s", code, out, offline)
+			}
+			// One instance request per contract: the cap bounds what is
+			// printed, never what is looked up.
+			if f.requests != tt.contracts {
+				t.Errorf("%d requests, want %d", f.requests, tt.contracts)
+			}
+			lines := strings.Split(strings.TrimSuffix(errOut, "\n"), "\n")
+			named := min(tt.contracts, maxReportedFetchFailures)
+			want := named
+			if tt.summary != "" {
+				want++
+			}
+			if len(lines) != want {
+				t.Fatalf("%d stderr lines, want %d:\n%s", len(lines), want, errOut)
+			}
+			for _, l := range lines[:named] {
+				if !strings.HasPrefix(l, "soroauth-explain: --rpc: no spec for C") || !strings.HasSuffix(l, ": rpc status 503") {
+					t.Errorf("stderr line %q is not a named fetch failure", l)
+				}
+			}
+			if tt.summary != "" && lines[named] != tt.summary {
+				t.Errorf("summary line\n%q\nwant\n%q", lines[named], tt.summary)
 			}
 		})
 	}
