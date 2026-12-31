@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/soroauth/soroauth-explain/internal/scaddr"
 	soroauth "github.com/soroauth/soroauth-go"
@@ -29,6 +30,22 @@ var ErrWrongEntry = errors.New("rpc returned an entry for a different key")
 // entry: MaxWasmBytes of code, base64-encoded (4/3), inside a small JSON
 // envelope.
 const maxResponseBytes = MaxWasmBytes*4/3 + 64<<10
+
+// maxRPCMessageBytes bounds how much of an RPC's own error message is kept
+// in the error Wasm returns. The CLI prints that error on stderr, and the
+// message is whatever the RPC chose to send, up to maxResponseBytes.
+const maxRPCMessageBytes = 256
+
+// rpcMessage makes an RPC-supplied error message fit to print: at most
+// maxRPCMessageBytes of it, Go-quoted so a control character or terminal
+// escape sequence in it is shown escaped rather than acted on, and with the
+// length of anything cut said rather than hidden.
+func rpcMessage(msg string) string {
+	if len(msg) <= maxRPCMessageBytes {
+		return strconv.Quote(msg)
+	}
+	return fmt.Sprintf("%s (cut from %d bytes)", strconv.Quote(msg[:maxRPCMessageBytes]), len(msg))
+}
 
 // maxContracts bounds how many distinct contracts Fetch looks up for one
 // entry, and maxWalk how many invocations it visits finding them. An entry
@@ -232,7 +249,7 @@ func (r RPC) entry(ctx context.Context, key xdr.LedgerKey) (xdr.LedgerEntryData,
 		return xdr.LedgerEntryData{}, fmt.Errorf("rpc response: %w", err)
 	}
 	if env.Error != nil {
-		return xdr.LedgerEntryData{}, fmt.Errorf("rpc error: %s", env.Error.Message)
+		return xdr.LedgerEntryData{}, fmt.Errorf("rpc error: %s", rpcMessage(env.Error.Message))
 	}
 	if len(env.Result.Entries) != 1 {
 		return xdr.LedgerEntryData{}, fmt.Errorf("rpc returned %d entries, want 1", len(env.Result.Entries))
