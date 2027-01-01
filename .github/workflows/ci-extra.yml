@@ -11,6 +11,55 @@ permissions:
   contents: read
 
 jobs:
+  # Both tools are pinned, not @latest, so a rerun of the same commit runs
+  # the same analysis. Each release requires go >= 1.26.0 to build
+  # (honnef.co/go/tools v0.8.2 and golang.org/x/vuln v1.11.0 go.mod files),
+  # newer than this module's go1.25.4 toolchain, so GOTOOLCHAIN=auto lets
+  # `go install` fetch a toolchain for the install alone. Analysis then runs
+  # with the toolchain setup-go installed from go.mod, which is the one the
+  # project builds with.
+  staticcheck:
+    name: staticcheck (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: install staticcheck
+        env:
+          GOTOOLCHAIN: auto
+        run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+      # Measured locally on 2027-01-01 at main 8b48da8 with go1.25.4: no
+      # findings and exit 0, with and without -tags live. So there is nothing
+      # recorded to allow, and any finding this reports is new.
+      - name: staticcheck
+        run: |
+          staticcheck ./...
+          staticcheck -tags live ./...
+
+  govulncheck:
+    name: govulncheck (advisory)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          check-latest: true
+      - name: install govulncheck
+        env:
+          GOTOOLCHAIN: auto
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+      # Reports known vulnerabilities in code this module actually calls,
+      # in its dependencies and in the standard library of the toolchain
+      # above. It needs vuln.go.dev. No result for main has been recorded
+      # yet: the maintenance sandbox cannot reach that host, so this job's
+      # first run is the first result (issue #63).
+      - name: govulncheck
+        run: govulncheck ./...
+
   live:
     name: live entries (advisory)
     runs-on: ubuntu-latest
