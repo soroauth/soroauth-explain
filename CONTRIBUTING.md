@@ -51,8 +51,17 @@ The fifth, **auto-merge**, is set by `.github/workflows/merge-gate.yml` once a m
 pull request's latest commit and the other four are green; it then merges the pull request. A push after
 the approval needs a new one. See [docs/merge-gate.md](docs/merge-gate.md).
 
-`.github/workflows/ci-extra.yml` runs the live tests against testnet and the public network on push to
-`main` and on demand. It is advisory and never runs on a pull request.
+`.github/workflows/ci-extra.yml` runs on push to `main` and on demand. It is advisory and never runs on a
+pull request. It runs the live tests against testnet and the public network, the fuzz searches,
+`staticcheck` (with and without `-tags live`) and `govulncheck`. To run the two analysers locally, with
+the versions CI pins:
+
+```sh
+GOTOOLCHAIN=auto go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+GOTOOLCHAIN=auto go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+staticcheck ./... && staticcheck -tags live ./...
+govulncheck ./...
+```
 
 ## Snapshots: never edit one by hand
 
