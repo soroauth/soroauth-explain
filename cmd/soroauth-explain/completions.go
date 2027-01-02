@@ -20,8 +20,8 @@ type flagSpec struct {
 // registered by newExplainFlagSet must appear here and nothing else may;
 // TestCompletionSpecMatchesFlags enforces both directions.
 var completionFlags = []flagSpec{
-	{name: "entry", desc: "the entry as base64 XDR, or - to read it from stdin"},
-	{name: "envelope", desc: "a transaction envelope as base64 XDR, or - to read it from stdin"},
+	{name: "entry", desc: "the entry as base64 XDR, - to read it from stdin, or @path to read it from a file"},
+	{name: "envelope", desc: "a transaction envelope as base64 XDR, - to read it from stdin, or @path to read it from a file"},
 	{name: "network", desc: "testnet, public, or a network passphrase", values: []string{"testnet", "public"}},
 	{name: "asset", desc: "a candidate asset as CODE:ISSUER; repeat for several"},
 	{name: "rpc", desc: "a Soroban RPC URL to fetch contract specs from (makes network requests)"},

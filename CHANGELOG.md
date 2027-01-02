@@ -12,6 +12,11 @@ a breaking change and is listed here as one.
 
 ### Added
 
+- CLI `--entry @path` and `--envelope @path` read the input from a file, with the same size bound and
+  whitespace trimming as `-` (stdin): at most the longest base64 the 1 MiB decode limit allows plus 4096
+  bytes are read, and a longer file is refused before any base64 or XDR work. A file that cannot be read
+  exits 1 with nothing on stdout. Usage, the README and shell completion descriptions say so. `review
+  --preimage` is unchanged. Backlog item 115.
 - `docs/FAQ.md` answers "Why is my entry opaque?" and the questions next to it: what else makes an action
   opaque, why `--rpc` can name arguments but never makes a call `decoded`, why a token transfer is
   `partial` and which flags to check, how confidence floors over a call tree, and what `--strict`

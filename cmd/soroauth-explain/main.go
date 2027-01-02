@@ -25,7 +25,7 @@ import (
 )
 
 const usageText = `usage:
-  soroauth-explain (--entry | --envelope) <base64|->
+  soroauth-explain (--entry | --envelope) <base64|-|@path>
                    [--network testnet|public|<passphrase>]
                    [--asset CODE:ISSUER] [--rpc <url>] [--json] [--strict]
   soroauth-explain review --preimage <base64|-> [--payload <hex>]
@@ -40,9 +40,11 @@ entries authorizes. Every node is marked decoded, partial or opaque; anything
 not decoded is listed under "Not determined".
 
 flags:
-  --entry     the entry as base64 XDR, or - to read it from stdin
-  --envelope  a transaction envelope as base64 XDR, or - to read it from
-              stdin; give exactly one of --entry and --envelope
+  --entry     the entry as base64 XDR, - to read it from stdin, or @path to
+              read it from a file
+  --envelope  a transaction envelope as base64 XDR, - or @path; give exactly
+              one of --entry and --envelope. Stdin and files are read with
+              the same size limit and surrounding whitespace trimmed.
   --network   testnet, public, or a network passphrase; without it no
               contract is labelled with an asset
   --asset     a candidate asset as CODE:ISSUER, repeatable. A contract is
