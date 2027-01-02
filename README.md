@@ -353,7 +353,7 @@ error, never a truncated explanation.
 ## The CLI
 
 ```text
-soroauth-explain (--entry | --envelope) <base64|->
+soroauth-explain (--entry | --envelope) <base64|-|@path>
                  [--network testnet|public|<passphrase>]
                  [--asset CODE:ISSUER] [--rpc <url>] [--json] [--strict]
 soroauth-explain review --preimage <base64|-> [--payload <hex>]
@@ -366,7 +366,8 @@ soroauth-explain version | --version
 - `--entry` takes one authorization entry and `--envelope` a whole transaction envelope (v0, v1 or fee
   bump). Give exactly one.
 - `-` reads the input from stdin and trims surrounding whitespace, so it composes with other tools'
-  output.
+  output. `@path` reads it from the file at `path` the same way, under the same size limit; a base64
+  input never starts with `@`, so the two cannot be confused.
 - `--network` takes `testnet`, `public`, or a passphrase used verbatim. A value that is neither name and
   does not look like a passphrase (it has no ` ; `), such as `tesnet` or `Testnet`, is still used verbatim,
   but gets a note on stderr, since it will label no contract. Stdout and the exit status do not change.

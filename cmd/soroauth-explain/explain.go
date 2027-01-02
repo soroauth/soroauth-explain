@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -38,8 +39,8 @@ const (
 	// maxDecodeBytes bounds the decoded size of an entry: 1 MiB.
 	maxDecodeBytes = 1 << 20
 
-	// stdinSlack is how much surrounding whitespace --entry - tolerates on
-	// top of the longest valid base64 input.
+	// stdinSlack is how much surrounding whitespace --entry - and
+	// --entry @path tolerate on top of the longest valid base64 input.
 	stdinSlack = 4096
 )
 
@@ -232,14 +233,55 @@ func newExplainFlagSet(stderr io.Writer) (*flag.FlagSet, *explainFlags) {
 	fs := flag.NewFlagSet("soroauth-explain", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, usage()) }
-	fs.StringVar(&f.entry, "entry", "", "the entry as base64 XDR, or - to read it from stdin")
-	fs.StringVar(&f.envelope, "envelope", "", "a transaction envelope as base64 XDR, or - to read it from stdin")
+	fs.StringVar(&f.entry, "entry", "", "the entry as base64 XDR, - to read it from stdin, or @path to read it from a file")
+	fs.StringVar(&f.envelope, "envelope", "", "a transaction envelope as base64 XDR, - to read it from stdin, or @path to read it from a file")
 	fs.StringVar(&f.network, "network", "", "testnet, public, or a network passphrase")
 	fs.Var(&f.assets, "asset", "a candidate asset as CODE:ISSUER; repeat for several")
 	fs.StringVar(&f.rpc, "rpc", "", "a Soroban RPC URL to fetch contract specs from (makes network requests)")
 	fs.BoolVar(&f.json, "json", false, "print the stable JSON rendering instead of text")
 	fs.BoolVar(&f.strict, "strict", false, "exit 3 unless the explanation is decoded")
 	return fs, f
+}
+
+// readInput returns the base64 input an --entry or --envelope value names:
+// the value itself, stdin for "-", or the contents of path for "@path".
+//
+// "@" cannot begin base64 input, whose alphabet is A-Z, a-z, 0-9, "+", "/"
+// and "=" (RFC 4648 section 4), so an @ value is never mistaken for an
+// entry. Stdin and a file are read through the same bound, so a file is no
+// way around the decode limit: at most the longest valid base64 input plus
+// stdinSlack bytes are read, and anything longer is refused with
+// errDecodeLimit before any base64 or XDR work. Tools that print XDR end it
+// with a newline, and the XDR decoder rejects one, so surrounding whitespace
+// is trimmed on every path.
+func readInput(value string, stdin io.Reader) (string, error) {
+	var (
+		src  io.Reader
+		what string
+	)
+	switch {
+	case value == "-":
+		src, what = stdin, "stdin"
+	case strings.HasPrefix(value, "@"):
+		path := value[1:]
+		file, err := os.Open(path)
+		if err != nil {
+			return "", fmt.Errorf("read file: %w", err)
+		}
+		defer file.Close()
+		src, what = file, fmt.Sprintf("file %q", path)
+	default:
+		return strings.TrimSpace(value), nil
+	}
+	limit := int64(base64.StdEncoding.EncodedLen(maxDecodeBytes) + stdinSlack)
+	raw, err := io.ReadAll(io.LimitReader(src, limit+1))
+	if err != nil {
+		return "", fmt.Errorf("read %s: %w", what, err)
+	}
+	if int64(len(raw)) > limit {
+		return "", fmt.Errorf("%s exceeds %d bytes: %w", what, limit, errDecodeLimit)
+	}
+	return strings.TrimSpace(string(raw)), nil
 }
 
 func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -268,23 +310,15 @@ func runExplain(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	encoded := f.entry + f.envelope
-	if encoded == "-" {
-		limit := int64(base64.StdEncoding.EncodedLen(maxDecodeBytes) + stdinSlack)
-		raw, err := io.ReadAll(io.LimitReader(stdin, limit+1))
-		if err != nil {
-			fmt.Fprintf(stderr, "soroauth-explain: read stdin: %v\n", err)
-			return exitError
-		}
-		if int64(len(raw)) > limit {
-			fmt.Fprintf(stderr, "soroauth-explain: stdin exceeds %d bytes: %v\n", limit, errDecodeLimit)
-			return exitError
-		}
-		encoded = string(raw)
+	flagName, value := "--entry", f.entry
+	if f.envelope != "" {
+		flagName, value = "--envelope", f.envelope
 	}
-	// Tools that print XDR end it with a newline, and the XDR decoder
-	// rejects one, so surrounding whitespace is trimmed on both paths.
-	encoded = strings.TrimSpace(encoded)
+	encoded, err := readInput(value, stdin)
+	if err != nil {
+		fmt.Fprintf(stderr, "soroauth-explain: %s: %v\n", flagName, err)
+		return exitError
+	}
 
 	var opts []explain.Option
 	if pp := networkPassphrase(f.network); pp != "" {

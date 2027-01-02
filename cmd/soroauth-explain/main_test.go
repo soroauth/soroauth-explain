@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -145,7 +146,109 @@ func TestCLIStdin(t *testing.T) {
 	t.Run("over_limit", func(t *testing.T) {
 		big := strings.Repeat("A", base64.StdEncoding.EncodedLen(maxDecodeBytes)+stdinSlack+1)
 		out, errOut, code := runCLI(t, big, "--entry", "-")
-		if code != exitError || out != "" || !strings.Contains(errOut, errDecodeLimit.Error()) {
+		wantErr := fmt.Sprintf("stdin exceeds %d bytes: %v", base64.StdEncoding.EncodedLen(maxDecodeBytes)+stdinSlack, errDecodeLimit)
+		if code != exitError || out != "" || !strings.Contains(errOut, wantErr) {
+			t.Fatalf("code %d, stdout %q, stderr %q, want it to contain %q", code, out, errOut, wantErr)
+		}
+	})
+}
+
+// TestCLIInputFile: --entry @path and --envelope @path read the file with the
+// same trimming and the same size bound as stdin, and a file that cannot be
+// read is an error with nothing on stdout.
+func TestCLIInputFile(t *testing.T) {
+	e := loadEntry(t, "built_native_sac_transfer")
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	for _, format := range []string{"txt", "json"} {
+		want, err := snapshot.Read(snapshotsDir, e.Name, format)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range map[string]string{
+			"trailing_newline": e.EntryXDR + "\n",
+			"crlf":             e.EntryXDR + "\r\n",
+			"surrounding":      "  \t" + e.EntryXDR + " \n\n",
+			"bare":             e.EntryXDR,
+		} {
+			t.Run(format+"/"+name, func(t *testing.T) {
+				path := write(format+"_"+name, content)
+				args := []string{"--entry", "@" + path, "--network", "testnet"}
+				if format == "json" {
+					args = append(args, "--json")
+				}
+				out, errOut, code := runCLI(t, "", args...)
+				if code != exitOK || out != string(want) || errOut != "" {
+					t.Fatalf("code %d, stderr %q, stdout:\n%s", code, errOut, out)
+				}
+			})
+		}
+	}
+
+	t.Run("envelope", func(t *testing.T) {
+		env := loadEntry(t, "envelope_testnet_two_address_entries")
+		want, err := snapshot.Read(snapshotsDir, env.Name, "txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := write("envelope", env.EnvelopeXDR+"\n")
+		out, errOut, code := runCLI(t, "", "--envelope", "@"+path, "--network", "testnet")
+		if code != exitOK || out != string(want) {
+			t.Fatalf("code %d, stderr %q, stdout:\n%s", code, errOut, out)
+		}
+	})
+
+	t.Run("stdin_not_read", func(t *testing.T) {
+		// A file input must not fall back to stdin: stdin here holds a
+		// different, valid entry.
+		other := loadEntry(t, "built_impostor_transfer")
+		want, err := snapshot.Read(snapshotsDir, e.Name, "txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := write("not_stdin", e.EntryXDR)
+		out, _, code := runCLI(t, other.EntryXDR, "--entry", "@"+path, "--network", "testnet")
+		if code != exitOK || out != string(want) {
+			t.Fatalf("code %d, stdout:\n%s", code, out)
+		}
+	})
+
+	for name, tc := range map[string]struct {
+		arg     string
+		wantErr string
+	}{
+		"missing":   {"@" + filepath.Join(dir, "does-not-exist"), "--entry: read file: open "},
+		"no_path":   {"@", "--entry: read file: open : "},
+		"directory": {"@" + dir, "--entry: read file "},
+		"empty":     {"@" + write("empty", "\n"), "input is empty"},
+		// The read bound, not only the decoder's length check after it,
+		// refuses: "file ... exceeds N bytes" is only ever said by the read.
+		"over_limit": {"@" + write("big", strings.Repeat("A", base64.StdEncoding.EncodedLen(maxDecodeBytes)+stdinSlack+1)),
+			fmt.Sprintf("big\" exceeds %d bytes: %v", base64.StdEncoding.EncodedLen(maxDecodeBytes)+stdinSlack, errDecodeLimit)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, errOut, code := runCLI(t, "", "--entry", tc.arg)
+			if code != exitError || out != "" || !strings.Contains(errOut, tc.wantErr) {
+				t.Fatalf("code %d, stdout %q, stderr %q, want it to contain %q", code, out, errOut, tc.wantErr)
+			}
+		})
+	}
+
+	t.Run("at_limit", func(t *testing.T) {
+		// The longest file the read bound accepts, the longest base64 the
+		// decode limit accepts plus stdinSlack bytes of whitespace, is read in
+		// full, trimmed, and reaches the decoder, which refuses it as XDR,
+		// not as too long.
+		path := write("at_limit", strings.Repeat("A", base64.StdEncoding.EncodedLen(maxDecodeBytes))+strings.Repeat("\n", stdinSlack))
+		out, errOut, code := runCLI(t, "", "--entry", "@"+path)
+		if code != exitError || out != "" || strings.Contains(errOut, "exceeds") {
 			t.Fatalf("code %d, stdout %q, stderr %q", code, out, errOut)
 		}
 	})
