@@ -52,6 +52,9 @@ Operation 0: InvokeHostFunction [opaque]
       valid until ledger: 4294967295
       address-bound:      yes
       signed:             no
+      The address is a contract (a custom account, CAP-46-11): the network approves this
+      entry by calling that contract's own __check_auth function, not by checking a key's
+      signature. What that function checks is not shown here.
 
     Authorizes:
       [opaque] Deploy the Stellar Asset Contract for native (stellar_asset)
@@ -65,7 +68,7 @@ Operation 0: InvokeHostFunction [opaque]
 
     Delegates (each signs the same payload as the entry, CAP-71-01):
       [opaque] ` + accountG + ` (signed)
-        [opaque] ` + contractC + ` (unsigned)
+        [opaque] ` + contractC + ` (unsigned, contract address)
 
 Operation 1: Payment [opaque]
   operation source: ` + accountG + `

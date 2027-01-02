@@ -273,6 +273,14 @@ func addressEntry(root xdr.SorobanAuthorizedInvocation) xdr.SorobanAuthorization
 	}
 }
 
+// contractSubjectEntry is addressEntry with a contract as the authorizing
+// address: a custom account in CAP-46-11's terms.
+func contractSubjectEntry(root xdr.SorobanAuthorizedInvocation) xdr.SorobanAuthorizationEntry {
+	e := addressEntry(root)
+	e.Credentials.Address.Address = contract(subjectKey)
+	return e
+}
+
 // chain nests n calls, each the only sub-invocation of the one above.
 func chain(n int) xdr.SorobanAuthorizedInvocation {
 	inv := call(contract(opaqueKey), "level_"+fmt.Sprint(n), nil)
@@ -370,6 +378,11 @@ func builtEntries() ([]snapshot.Entry, error) {
 				Credentials:    xdr.SorobanCredentials{Type: xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount},
 				RootInvocation: call(contract(opaqueKey), "do_thing", nil),
 			}},
+		{"built_contract_subject",
+			"the unknown-function call authorized by a contract address, a custom account (CAP-46-11), rather than by an account",
+			testnet, nil,
+			contractSubjectEntry(call(contract(opaqueKey), "do_thing", []xdr.ScVal{
+				addr(account(toKey)), i128(42), {Type: xdr.ScValTypeScvBytes, Bytes: &xdr.ScBytes{0xca, 0xfe}}}))},
 		{"built_deep_tree",
 			fmt.Sprintf("a chain of %d nested invocations, exactly the default depth limit", explain.DefaultMaxDepth),
 			testnet, nil,

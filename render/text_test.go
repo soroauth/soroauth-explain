@@ -67,6 +67,9 @@ func TestTextExact(t *testing.T) {
   valid until ledger: 4294967295
   address-bound:      yes
   signed:             no
+  The address is a contract (a custom account, CAP-46-11): the network approves this
+  entry by calling that contract's own __check_auth function, not by checking a key's
+  signature. What that function checks is not shown here.
 
 Authorizes:
   [opaque] Deploy the Stellar Asset Contract for native (stellar_asset)
@@ -80,7 +83,7 @@ Authorizes:
 
 Delegates (each signs the same payload as the entry, CAP-71-01):
   [opaque] ` + accountG + ` (signed)
-    [opaque] ` + contractC + ` (unsigned)
+    [opaque] ` + contractC + ` (unsigned, contract address)
 
 Not determined:
   - first reason
@@ -88,6 +91,42 @@ Not determined:
 `
 	if got := Text(sample()); got != want {
 		t.Fatalf("Text mismatch\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	}
+}
+
+// TestTextContractSubject checks that the custom-account note appears for a
+// contract subject and only for one: an account subject, a source-account
+// entry and a string that merely starts with C get none, and neither do
+// their delegates.
+func TestTextContractSubject(t *testing.T) {
+	const note = "a custom account, CAP-46-11"
+	notContract := "C" + accountG[1:] // a C prefix with a G key's checksum
+	tests := []struct {
+		name, subject, credType string
+		want                    bool
+	}{
+		{"contract", contractC, "address", true},
+		{"account", accountG, "address", false},
+		{"c prefix bad checksum", notContract, "address", false},
+		{"source account", "", "source_account", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			exp := sample()
+			exp.Subject, exp.CredentialType = tc.subject, tc.credType
+			exp.Delegates[0].Subject = tc.subject
+			exp.Delegates[0].Delegates[0].Subject = tc.subject
+			out := Text(exp)
+			if got := strings.Contains(out, note); got != tc.want {
+				t.Errorf("note present = %v, want %v\n%s", got, tc.want, out)
+			}
+			if tc.subject == "" {
+				return
+			}
+			if got := strings.Count(out, ", contract address)"); (got == 2) != tc.want || (got != 0 && got != 2) {
+				t.Errorf("delegates marked as contract = %d, want %v\n%s", got, tc.want, out)
+			}
+		})
 	}
 }
 

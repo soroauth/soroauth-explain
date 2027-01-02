@@ -12,6 +12,7 @@ import (
 
 	explain "github.com/soroauth/soroauth-explain"
 	soroauth "github.com/soroauth/soroauth-go"
+	"github.com/stellar/go-stellar-sdk/strkey"
 )
 
 // Text renders an Explanation for a person to read.
@@ -97,6 +98,9 @@ func writeExplanation(b *strings.Builder, exp explain.Explanation, notes bool) {
 		b.WriteString("  valid until ledger: " + strconv.FormatUint(uint64(exp.ValidUntilLedger), 10) + "\n")
 		b.WriteString("  address-bound:      " + yesNo(exp.AddressBound) + "\n")
 		b.WriteString("  signed:             " + yesNo(exp.Signed) + "\n")
+		if isContract(exp.Subject) {
+			b.WriteString(contractSubjectNote)
+		}
 	}
 
 	b.WriteString("\nAuthorizes:\n")
@@ -149,7 +153,40 @@ func writeDelegates(b *strings.Builder, ds []explain.Explanation, depth int) {
 		if d.Signed {
 			signed = "signed"
 		}
+		if isContract(d.Subject) {
+			signed += ", contract address"
+		}
 		b.WriteString(indent + tag(d.Confidence) + " " + d.Subject + " (" + signed + ")\n")
 		writeDelegates(b, d.Delegates, depth+1)
 	}
+}
+
+// contractSubjectNote is printed under the credentials of an entry whose
+// address is a contract.
+//
+// CAP-46-11 calls such an address a "custom account", whose implementation
+// "is provided by the arbitrary smart contract logic", and for address
+// credentials with an SC_ADDRESS_TYPE_CONTRACT address "authentication is
+// delegated to the custom account contract with the corresponding address
+// using the reserved `__check_auth` function" (stellar/stellar-protocol
+// core/cap-0046-11.md, "Custom account" and "Authentication", lines 93-98
+// and 339-343 at commit 2f46a444, fetched 2027-01-02). So the signature
+// field of such an entry is whatever that contract chooses to accept, and no
+// key is checked unless the contract checks one. This library does not read the contract's code,
+// so the note says who decides and not what they check. It changes no
+// confidence: it is about who approves the entry, not about what the entry
+// authorizes.
+const contractSubjectNote = "  The address is a contract (a custom account, CAP-46-11): the network approves this\n" +
+	"  entry by calling that contract's own __check_auth function, not by checking a key's\n" +
+	"  signature. What that function checks is not shown here.\n"
+
+// isContract reports whether addr is a contract strkey. It decodes the
+// strkey, checksum included, rather than looking at its first character, so
+// only an address whose version byte is strkey.VersionByteContract
+// (go-stellar-sdk v0.9.0 strkey/main.go:43) counts. A muxed contract address
+// (M…, VersionByteMuxedContract) does not: CAP-46-11 names only
+// SC_ADDRESS_TYPE_CONTRACT, and the tie-break is to say less.
+func isContract(addr string) bool {
+	_, err := strkey.Decode(strkey.VersionByteContract, addr)
+	return err == nil
 }

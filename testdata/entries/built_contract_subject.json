@@ -1,0 +1,6 @@
+{
+  "name": "built_contract_subject",
+  "source": "built by cmd/gensnapshots: the unknown-function call authorized by a contract address, a custom account (CAP-46-11), rather than by an account",
+  "network_passphrase": "Test SDF Network ; September 2015",
+  "entry_xdr": "AAAAAQAAAAEREREREREREREREREREREREREREREREREREREREREREQAAAAAAAAAHAAAD6AAAAAEAAAAAAAAAAUREREREREREREREREREREREREREREREREREREREREREAAAACGRvX3RoaW5nAAAAAwAAABIAAAAAAAAAADMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzAAAACgAAAAAAAAAAAAAAAAAAACoAAAANAAAAAsr+AAAAAAAA"
+}

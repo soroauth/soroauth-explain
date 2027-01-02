@@ -42,6 +42,9 @@ Operation 0: InvokeHostFunction [opaque]
       valid until ledger: 5512377
       address-bound:      no
       signed:             yes
+      The address is a contract (a custom account, CAP-46-11): the network approves this
+      entry by calling that contract's own __check_auth function, not by checking a key's
+      signature. What that function checks is not shown here.
 
     Authorizes:
       [opaque] Call transact on CBUBTYSGT5BLMFBM6LRJ5ZZO2PLEPDSPU4URNTJCRWKNLDPJMSM2LQFO with 1 argument
